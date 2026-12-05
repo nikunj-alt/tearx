@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
+import { useAuth } from "@/components/auth/AuthProvider";
 import Container from "@/components/layout/Container";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
@@ -36,6 +37,7 @@ async function apiFetch(
 }
 
 export default function AdminPage() {
+  const { user, signIn, signOut } = useAuth();
   const [authed, setAuthed] = useState(false);
   const [checked, setChecked] = useState(false);
 
@@ -51,54 +53,44 @@ export default function AdminPage() {
   }
 
   if (!authed) {
-    return <AdminGate onSuccess={() => setAuthed(true)} />;
+    return <AdminGate signedIn={!!user} onSignIn={() => signIn("/admin")} />;
   }
 
-  return <Dashboard onLogout={() => setAuthed(false)} />;
+  return (
+    <Dashboard
+      onLogout={async () => {
+        await signOut();
+        setAuthed(false);
+      }}
+    />
+  );
 }
 
-function AdminGate({ onSuccess }: { onSuccess: () => void }) {
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!password) return;
-    setBusy(true);
-    setError("");
-    const { res, data } = await apiFetch("/api/admin/auth", {
-      method: "POST",
-      body: JSON.stringify({ password }),
-    });
-    setBusy(false);
-    if (res.ok && data.ok) {
-      onSuccess();
-    } else {
-      setError(data.error || "Incorrect password.");
-    }
-  };
-
+function AdminGate({ signedIn, onSignIn }: { signedIn: boolean; onSignIn: () => void }) {
   return (
     <Container className="max-w-md py-24">
-      <div className="rounded-2xl bg-white/50 p-8 shadow-natural">
+      <div className="rounded-2xl bg-white/50 p-8 text-center shadow-natural">
         <BrandLogo className="h-14 w-14 ring-2 ring-leaf-deep/20 shadow-soft" sizes="56px" />
         <h1 className="mt-4 text-2xl font-medium text-leaf-deep">Admin access</h1>
-        <p className="mt-1 text-sm text-moss">Enter the admin password to continue.</p>
-        <form onSubmit={submit} className="mt-6 space-y-4">
-          <Input
-            label="Password"
-            type="password"
-            value={password}
-            autoFocus
-            onChange={(e) => {
-              setPassword(e.target.value);
-              setError("");
-            }}
-          />
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          <Button type="submit" fullWidth disabled={busy}>{busy ? "Checking…" : "Unlock"}</Button>
-        </form>
+        {signedIn ? (
+          <>
+            <p className="mt-1 text-sm text-moss">
+              Your account is signed in but does not have admin access.
+            </p>
+            <div className="mt-6 rounded-xl bg-red-50 p-4 text-sm text-red-600">
+              Access restricted
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="mt-1 text-sm text-moss">
+              Sign in with your Google account to continue.
+            </p>
+            <Button className="mt-6" fullWidth onClick={onSignIn}>
+              Continue with Google
+            </Button>
+          </>
+        )}
       </div>
     </Container>
   );
@@ -107,10 +99,7 @@ function AdminGate({ onSuccess }: { onSuccess: () => void }) {
 function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>("products");
 
-  const logout = async () => {
-    await apiFetch("/api/admin/auth", { method: "DELETE" });
-    onLogout();
-  };
+  const logout = () => onLogout();
 
   return (
     <Container className="py-10 sm:py-14">
@@ -230,9 +219,13 @@ function ProductsTab() {
                 onEdit={() => setEditing(p.slug)}
                 onToggleStock={async () => {
                   setBusy(true);
-                  const { res, data } = await apiFetch(`/api/admin/products/${p.slug}`, {
-                    method: "PATCH",
-                    body: JSON.stringify({ inStock: !p.inStock }),
+                  const { res, data } = await apiFetch("/api/admin", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      action: "product:toggle-stock",
+                      slug: p.slug,
+                      inStock: !p.inStock,
+                    }),
                   });
                   setBusy(false);
                   if (res.ok && data.ok) {
@@ -244,8 +237,9 @@ function ProductsTab() {
                 onDelete={async () => {
                   if (!window.confirm(`Delete "${p.name}" permanently? This cannot be undone.`)) return;
                   setBusy(true);
-                  const { res, data } = await apiFetch(`/api/admin/products/${p.slug}`, {
-                    method: "DELETE",
+                  const { res, data } = await apiFetch("/api/admin", {
+                    method: "POST",
+                    body: JSON.stringify({ action: "product:delete", slug: p.slug }),
                   });
                   setBusy(false);
                   if (res.ok && data.ok) {
@@ -394,19 +388,22 @@ function ProductEditor({
     }
     setBusy(true);
     setError("");
-    const { res, data } = await apiFetch("/api/admin/products", {
+    const { res, data } = await apiFetch("/api/admin", {
       method: "POST",
       body: JSON.stringify({
-        slug,
-        name: form.name.trim(),
-        category: form.category,
-        price: Number(form.price || 0),
-        shortDescription: form.shortDescription.trim(),
-        description: form.description.trim(),
-        image: form.image.trim() || TEARX_LOGO_SRC,
-        impact: form.impact.trim(),
-        inStock: form.inStock,
-        featured: form.featured,
+        action: "product:upsert",
+        product: {
+          slug,
+          name: form.name.trim(),
+          category: form.category,
+          price: Number(form.price || 0),
+          shortDescription: form.shortDescription.trim(),
+          description: form.description.trim(),
+          image: form.image.trim() || TEARX_LOGO_SRC,
+          impact: form.impact.trim(),
+          inStock: form.inStock,
+          featured: form.featured,
+        },
       }),
     });
     setBusy(false);
@@ -579,9 +576,9 @@ function OrdersTab() {
           getProduct={getProduct}
           onApprove={() => act(o.id, () => setStatus(o.id, "approved"))}
           onSetDate={(date) =>
-            act(o.id, () => apiFetch(`/api/admin/orders/${o.id}/delivery-date`, {
-              method: "PATCH",
-              body: JSON.stringify({ date }),
+            act(o.id, () => apiFetch("/api/admin", {
+              method: "POST",
+              body: JSON.stringify({ action: "order:delivery-date", id: o.id, date }),
             }).then(({ res, data }) => ({ ok: !!(res.ok && data.ok), error: data.error })))
           }
           onDeliver={() => act(o.id, () => setStatus(o.id, "delivered"))}
@@ -593,9 +590,9 @@ function OrdersTab() {
 }
 
 async function setStatus(id: string, status: OrderStatus) {
-  const { res, data } = await apiFetch(`/api/admin/orders/${id}/status`, {
-    method: "PATCH",
-    body: JSON.stringify({ status }),
+  const { res, data } = await apiFetch("/api/admin", {
+    method: "POST",
+    body: JSON.stringify({ action: "order:status", id, status }),
   });
   return { ok: !!(res.ok && data.ok), error: data.error };
 }
@@ -715,9 +712,9 @@ function ContactsTab() {
   const sendReply = async (id: string) => {
     if (!replyText.trim()) return;
     setBusy(true);
-    const { res, data } = await apiFetch(`/api/admin/contacts/${id}/reply`, {
+    const { res, data } = await apiFetch("/api/admin", {
       method: "POST",
-      body: JSON.stringify({ reply: replyText.trim() }),
+      body: JSON.stringify({ action: "contact:reply", id, reply: replyText.trim() }),
     });
     setBusy(false);
     if (res.ok && data.ok) {

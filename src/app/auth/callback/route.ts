@@ -79,6 +79,7 @@ export async function GET(req: NextRequest) {
       userId: sessionUser.userId,
       name: sessionUser.name,
       email: sessionUser.email,
+      supabaseAuthId: sessionUser.sub,
     });
 
     // Route the user back where they started.

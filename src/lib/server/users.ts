@@ -19,6 +19,7 @@ export async function ensureUserRow(input: {
   userId: string;
   name?: string;
   email?: string;
+  supabaseAuthId?: string | null;
 }): Promise<boolean> {
   if (!isSupabaseServerConfigured() || !input.userId) return false;
   try {
@@ -30,6 +31,7 @@ export async function ensureUserRow(input: {
           password: await hashPassword(randomUUID()),
           name: input.name ?? "",
           email: input.email ?? "",
+          supabase_auth_id: input.supabaseAuthId || null,
         },
         { onConflict: "user_id", ignoreDuplicates: true },
       );
