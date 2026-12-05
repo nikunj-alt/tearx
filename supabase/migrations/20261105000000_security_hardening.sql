@@ -1,4 +1,4 @@
--- EcoBrew security hardening migration
+-- TeaRX security hardening migration
 --
 -- What it changes:
 --   1. Revokes the wide-open `using (true)` / `with check (true)` policies

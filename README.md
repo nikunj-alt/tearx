@@ -65,7 +65,7 @@ write users, orders, or the contact inbox.
 | `NEXT_PUBLIC_SUPABASE_URL` | yes | Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | yes | Public anon/publishable key |
 | `NEXT_PUBLIC_SITE_URL` | yes | Deployed origin (OAuth redirect + sitemap) |
-| `ECOBREW_SESSION_SECRET` | no | Signs all httpOnly session cookies |
+| `TEARX_SESSION_SECRET` | no | Signs all httpOnly session cookies |
 | `SUPABASE_SERVICE_ROLE_KEY` | no | Server-only writes (bypasses RLS) |
 | `ADMIN_PASSWORD_HASH` | no | Admin password as an scrypt hash (no default) |
 
@@ -92,7 +92,7 @@ page, then back to `/auth/callback`). To make it work:
 4. In **Supabase → Auth → Providers**, enable **Google**; in Google Cloud,
    add `https://<project-ref>.supabase.co/auth/v1/callback` as an authorized
    redirect URI.
-5. Set `ECOBREW_SESSION_SECRET` (>= 16 chars) — it signs the httpOnly session
+5. Set `TEARX_SESSION_SECRET` (>= 16 chars) — it signs the httpOnly session
    cookie; without it the callback fails and Google login won't complete.
 
 ## 🚀 Getting started
