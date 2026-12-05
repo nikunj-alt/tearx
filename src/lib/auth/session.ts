@@ -17,10 +17,10 @@ const USER_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
 const ADMIN_MAX_AGE = 60 * 60 * 8; // 8 hours
 
 function secret(): string {
-  const s = process.env.ECOBREW_SESSION_SECRET;
+  const s = process.env.TEARX_SESSION_SECRET;
   if (!s || s.length < 16) {
     throw new Error(
-      "ECOBREW_SESSION_SECRET must be set (>=16 chars) to sign session cookies.",
+      "TEARX_SESSION_SECRET must be set (>=16 chars) to sign session cookies.",
     );
   }
   return s;

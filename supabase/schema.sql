@@ -1,4 +1,4 @@
--- EcoBrew Supabase schema
+-- TeaRX Supabase schema
 -- Run this in the Supabase SQL editor (https://supabase.com/dashboard -> SQL Editor -> New query)
 -- It creates the users table with a UNIQUE user_id (no two users can share an ID)
 -- and the orders table linked to that user.

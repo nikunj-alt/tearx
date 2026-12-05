@@ -100,5 +100,5 @@ Review all of the following, in order of severity.
 7. `src/lib/services/auth.ts` is gone or fully hardened (no plaintext client-side).
 8. No `image/svg+xml` upload path remains.
 
-Working directory: `/data/data/com.termux/files/home/ecobrew`.
+Working directory: `/data/data/com.termux/files/home/tearx`.
 Stack: Next.js (App Router, TypeScript, Tailwind) + Supabase (Postgres/Auth/Storage) + Vercel.
