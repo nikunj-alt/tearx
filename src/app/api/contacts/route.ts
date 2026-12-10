@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseServer } from "@/lib/services/supabase-server";
 import { getAccountSession } from "@/lib/auth/account";
 import { getSessionUser } from "@/lib/auth/session";
+import { resolveRequestUserId } from "@/lib/server/users";
 import type { ContactMessage } from "@/lib/types";
 import type { ContactRow } from "@/lib/supabase-types";
 
@@ -21,7 +22,7 @@ function mapContact(row: ContactRow): ContactMessage {
 export async function GET() {
   const account = await getAccountSession();
   const google = await getSessionUser();
-  const userId = account?.userId || google?.userId;
+  const userId = await resolveRequestUserId(account, google);
   if (!userId) {
     return NextResponse.json({ ok: false, error: "Unauthorized." }, { status: 401 });
   }
@@ -32,7 +33,8 @@ export async function GET() {
       .eq("user_id", userId)
       .order("created_at", { ascending: false });
     if (error) {
-      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+      console.error("contacts fetch error:", error.message);
+      return NextResponse.json({ ok: false, error: "Could not load messages." }, { status: 500 });
     }
     return NextResponse.json({ ok: true, contacts: (data || []).map(mapContact) });
   } catch {

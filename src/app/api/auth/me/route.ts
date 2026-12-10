@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAccountSession } from "@/lib/auth/account";
 import { getSessionUser } from "@/lib/auth/session";
 import { getSupabaseServer, isSupabaseServerConfigured } from "@/lib/services/supabase-server";
+import { resolveGoogleUserId } from "@/lib/server/users";
 
 type ProfileFields = {
   phone: string;
@@ -43,10 +44,11 @@ export async function GET() {
     return NextResponse.json({ user: { ...account, ...profile, provider: "account" } });
   }
   if (google) {
-    const profile = await getProfile(google.userId);
+    const userId = (await resolveGoogleUserId(google)) ?? "";
+    const profile = await getProfile(userId);
     return NextResponse.json({
       user: {
-        userId: google.userId,
+        userId,
         name: google.name,
         email: google.email,
         ...profile,

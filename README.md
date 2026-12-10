@@ -53,8 +53,7 @@ admin panel manages the catalog and order fulfilment.
 
 All database **writes** (order placement, admin product/order/contact actions,
 image uploads, account signup/login) go through server-side API routes under
-`src/app/api/` that authenticate the caller (HMAC-signed httpOnly account /
-admin / Google cookies). Row Level Security is locked down so the **anon**
+`src/app/api/` that authenticate the caller (HMAC-signed httpOnly account / Google cookies, plus the DB admin role). Row Level Security is locked down so the **anon**
 key can only read products and submit contact messages — it cannot read or
 write users, orders, or the contact inbox.
 
@@ -67,17 +66,15 @@ write users, orders, or the contact inbox.
 | `NEXT_PUBLIC_SITE_URL` | yes | Deployed origin (OAuth redirect + sitemap) |
 | `TEARX_SESSION_SECRET` | no | Signs all httpOnly session cookies |
 | `SUPABASE_SERVICE_ROLE_KEY` | no | Server-only writes (bypasses RLS) |
-| `ADMIN_PASSWORD_HASH` | no | Admin password as an scrypt hash (no default) |
 
 Before first use:
 
 1. Put real values in `.env.local` (copy `.env.example`).
-2. Run `supabase/migrations/20261105000000_security_hardening.sql` in the
-   Supabase SQL editor to apply the RLS lockdown (and `supabase/schema.sql`
-   for a fresh project).
-3. Generate an admin hash with
-   `node -e "const{scryptSync,randomBytes}=require('crypto');const s=randomBytes(16).toString('base64');const h=scryptSync(process.argv[1],s,64).toString('base64');console.log('scrypt:'+s+':'+h)" 'your-password'`
-   and set `ADMIN_PASSWORD_HASH` to it.
+2. For a fresh project run `supabase/schema.sql`; for an existing project run
+   the migrations in `supabase/migrations/` in filename order (latest:
+   `20261210000000_security_fixes.sql`) in the Supabase SQL editor.
+3. Grant admin by setting `role = 'admin'` on your `ecobrew_users` row after
+   your first Google sign-in (see the admin-roles migration header).
 
 ## 🔑 Google Sign-In setup
 
@@ -119,6 +116,8 @@ Open [http://localhost:3000](http://localhost:3000).
 | `npm run build` | Production build |
 | `npm run start` | Serve the built app |
 | `npm run lint` | ESLint |
+| `npm test` | Node test-runner unit tests |
+| `npm run typecheck` | TypeScript check |
 
 ## 📦 Deployment
 

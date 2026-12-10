@@ -2,13 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { exchangeSupabaseCode } from "@/lib/auth/supabase";
 import { setSessionCookie, clearSessionCookie, SessionUser } from "@/lib/auth/session";
-import { ensureUserRow } from "@/lib/server/users";
-
-/** Derive the stable TeaRX account id from the verified Supabase email. */
-function userIdFromEmail(email: string): string {
-  const local = email.split("@")[0].toLowerCase().replace(/[^a-z0-9_.-]/g, "_");
-  return local.length >= 3 ? local.slice(0, 24) : `g_${email.slice(0, 20).replace(/[^a-z0-9_-]/g, "")}`;
-}
+import { ensureGoogleUserRow } from "@/lib/server/users";
 
 function fail(req: NextRequest, reason: string) {
   const url = new URL(req.nextUrl.origin);
@@ -60,27 +54,27 @@ export async function GET(req: NextRequest) {
     if (!email || !confirmed) return fail(req, "email");
 
     const meta = supabaseUser.user_metadata ?? {};
+    const name =
+      meta.full_name || meta.name || meta.user_name || email.split("@")[0];
+
+    // Key the account by the Supabase Auth id, never by email: different
+    // people can share an email local-part. Fail closed if the identity
+    // row cannot be verified/created.
+    const userId = await ensureGoogleUserRow({
+      supabaseAuthId: supabaseUser.id,
+      name,
+      email,
+    });
+    if (!userId) return fail(req, "server");
+
     const sessionUser: SessionUser = {
       sub: supabaseUser.id,
       email,
-      name:
-        meta.full_name ||
-        meta.name ||
-        meta.user_name ||
-        email.split("@")[0],
+      name,
       picture: meta.avatar_url || meta.picture,
-      userId: userIdFromEmail(email),
+      userId,
     };
     await setSessionCookie(sessionUser);
-
-    // Ensure the FK target exists so this user can place orders (Fix: Google
-    // users previously had no ecobrew_users row and checkout hit a FK error).
-    await ensureUserRow({
-      userId: sessionUser.userId,
-      name: sessionUser.name,
-      email: sessionUser.email,
-      supabaseAuthId: sessionUser.sub,
-    });
 
     // Route the user back where they started.
     let target = "/";

@@ -11,6 +11,8 @@ export interface UserRow {
   city: string;
   state: string;
   pincode: string;
+  role?: string;
+  supabase_auth_id?: string | null;
   created_at: string;
 }
 
@@ -23,6 +25,7 @@ export interface OrderRow {
   customer: CustomerDetails;
   status: OrderStatus;
   delivery_date: string | null;
+  idempotency_key?: string | null;
   created_at: string;
 }
 

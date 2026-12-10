@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAccountSession } from "@/lib/auth/account";
 import { getSessionUser } from "@/lib/auth/session";
 import { getSupabaseServer, isSupabaseServerConfigured } from "@/lib/services/supabase-server";
+import { resolveRequestUserId } from "@/lib/server/users";
 
 /**
  * Saves delivery-profile fields (phone/address/city/state/pincode) for the
@@ -12,7 +13,7 @@ export async function POST(req: NextRequest) {
   try {
     const account = await getAccountSession();
     const google = await getSessionUser();
-    const userId = account?.userId ?? google?.userId;
+    const userId = await resolveRequestUserId(account, google);
     if (!userId) {
       return NextResponse.json({ ok: false, error: "Not signed in." }, { status: 401 });
     }
@@ -38,7 +39,8 @@ export async function POST(req: NextRequest) {
       .eq("user_id", userId);
 
     if (error) {
-      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+      console.error("profile update error:", error.message);
+      return NextResponse.json({ ok: false, error: "Could not save profile." }, { status: 500 });
     }
     return NextResponse.json({ ok: true });
   } catch {

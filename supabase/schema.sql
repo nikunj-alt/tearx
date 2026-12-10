@@ -23,8 +23,19 @@ create table if not exists ecobrew_users (
   city text default '',
   state text default '',
   pincode text default '',
+  role text not null default 'customer' check (role in ('customer', 'admin')),
+  supabase_auth_id uuid,                    -- Supabase Auth id for Google users; unique below
   created_at timestamptz not null default now()
 );
+
+-- One Google identity -> exactly one account row (never keyed by email).
+create unique index if not exists ecobrew_users_supabase_auth_id_key
+  on ecobrew_users (supabase_auth_id)
+  where supabase_auth_id is not null;
+
+create index if not exists ecobrew_users_email_lower_idx
+  on ecobrew_users (lower(email))
+  where email <> '';
 
 create table if not exists ecobrew_orders (
   id text primary key,                      -- e.g. ECB-XXXX-1
@@ -48,8 +59,8 @@ alter table ecobrew_orders enable row level security;
 create table if not exists ecobrew_products (
   slug text primary key,
   name text not null,
-  category text not null,
-  price numeric not null,
+  category text not null check (category in ('pen-stands', 'stationery', 'furniture', 'decor')),
+  price numeric not null check (price > 0),
   short_description text default '',
   description text default '',
   image text default '',
@@ -62,13 +73,19 @@ create table if not exists ecobrew_products (
 
 alter table ecobrew_orders add column if not exists status text not null default 'pending';
 alter table ecobrew_orders add column if not exists delivery_date timestamptz;
+alter table ecobrew_orders add column if not exists idempotency_key text;
+
+-- Checkout dedupe: one order per (user, idempotency key).
+create unique index if not exists ecobrew_orders_user_idempotency_key
+  on ecobrew_orders (user_id, idempotency_key)
+  where idempotency_key is not null;
 
 create table if not exists ecobrew_contacts (
   id uuid primary key default gen_random_uuid(),
   user_id text references ecobrew_users(user_id) on delete cascade,
-  name text default '',
-  email text default '',
-  message text default '',
+  name text default '' check (char_length(name) <= 120),
+  email text default '' check (email ~ '^[^@\s]+@[^@\s]+\.[^@\s]{2,}$'),
+  message text default '' check (char_length(message) <= 4000),
   reply text default '',
   replied_at timestamptz,
   created_at timestamptz not null default now()
@@ -83,9 +100,11 @@ alter table ecobrew_orders enable row level security;
 -- - contacts: public INSERT (contact form), no public read
 -- - orders/users: no public access at all (server/service_role only)
 
+drop policy if exists "ecobrew_products_public_read" on ecobrew_products;
 create policy "ecobrew_products_public_read" on ecobrew_products
   for select using (true);
 
+drop policy if exists "ecobrew_contacts_public_insert" on ecobrew_contacts;
 create policy "ecobrew_contacts_public_insert" on ecobrew_contacts
   for insert with check (true);
 
@@ -126,3 +145,143 @@ begin
     alter publication supabase_realtime add table public.ecobrew_orders;
   end if;
 end $$;
+
+-- ---------------------------------------------------------------------------
+-- Admin roles + shared rate limiting (mirrors
+-- 20261204000000_tearx_admin_roles.sql and 20261210000000_security_fixes.sql
+-- so a fresh project matches the migrated live database).
+-- ---------------------------------------------------------------------------
+
+create or replace function public.is_admin(p_uid uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.ecobrew_users
+    where supabase_auth_id = p_uid and role = 'admin'
+  );
+$$;
+
+grant execute on function public.is_admin(uuid) to anon, authenticated, service_role;
+
+create or replace function public.protect_tearx_role()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.role is distinct from old.role
+     and auth.uid() is not null
+     and not public.is_admin(auth.uid()) then
+    new.role := old.role;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_ecobrew_users_protect_role on public.ecobrew_users;
+create trigger trg_ecobrew_users_protect_role
+  before update on public.ecobrew_users
+  for each row execute function public.protect_tearx_role();
+
+create table if not exists public.ecobrew_rate_limits (
+  key text primary key,
+  failures integer not null default 0,
+  locked_until timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.ecobrew_rate_limits enable row level security;
+
+create or replace function public.tearx_rate_limit_check(p_key text)
+returns table (locked boolean, retry_after_seconds integer)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_locked_until timestamptz;
+begin
+  select locked_until into v_locked_until
+  from public.ecobrew_rate_limits where key = p_key;
+  if v_locked_until is not null and v_locked_until > now() then
+    return query select true,
+      ceil(extract(epoch from (v_locked_until - now())))::integer;
+  else
+    return query select false, 0;
+  end if;
+end;
+$$;
+
+create or replace function public.tearx_rate_limit_record(
+  p_key text,
+  p_max_failures integer default 5,
+  p_lockout_seconds integer default 600
+)
+returns table (locked boolean, retry_after_seconds integer)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_failures integer;
+  v_locked_until timestamptz;
+begin
+  insert into public.ecobrew_rate_limits (key, failures, locked_until, updated_at)
+  values (p_key, 1, null, now())
+  on conflict (key) do update set
+    failures = case
+      when ecobrew_rate_limits.locked_until is not null
+           and ecobrew_rate_limits.locked_until > now()
+        then ecobrew_rate_limits.failures
+      when ecobrew_rate_limits.failures >= p_max_failures then 1
+      else ecobrew_rate_limits.failures + 1
+    end,
+    updated_at = now()
+  returning failures, locked_until into v_failures, v_locked_until;
+
+  if (v_locked_until is null or v_locked_until <= now())
+     and v_failures >= p_max_failures then
+    v_locked_until := now() + make_interval(
+      secs => least(
+        p_lockout_seconds * power(2, v_failures - p_max_failures),
+        3600
+      )::integer
+    );
+    update public.ecobrew_rate_limits
+    set locked_until = v_locked_until, updated_at = now()
+    where key = p_key;
+  end if;
+
+  if v_locked_until is not null and v_locked_until > now() then
+    return query select true,
+      ceil(extract(epoch from (v_locked_until - now())))::integer;
+  else
+    return query select false, 0;
+  end if;
+end;
+$$;
+
+create or replace function public.tearx_rate_limit_reset(p_key text)
+returns table (locked boolean, retry_after_seconds integer)
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  delete from public.ecobrew_rate_limits where key = p_key;
+  return query select false, 0;
+end;
+$$;
+
+revoke all on function public.tearx_rate_limit_check(text) from public, anon, authenticated;
+revoke all on function public.tearx_rate_limit_record(text, integer, integer) from public, anon, authenticated;
+revoke all on function public.tearx_rate_limit_reset(text) from public, anon, authenticated;
+grant execute on function public.tearx_rate_limit_check(text) to service_role;
+grant execute on function public.tearx_rate_limit_record(text, integer, integer) to service_role;
+grant execute on function public.tearx_rate_limit_reset(text) to service_role;
+
