@@ -13,6 +13,7 @@ import { processSteps } from "@/lib/data/process";
 import { HOME_STATS } from "@/lib/constants";
 import { useProductCatalog } from "@/components/product/ProductCatalogProvider";
 import InTransitBand from "@/components/home/InTransitBand";
+import ReviewsSection from "@/components/reviews/ReviewsSection";
 import WireframeGlobe from "@/components/home/WireframeGlobe";
 import { ArrowRightIcon } from "@/components/icons";
 import BrandLogo from "@/components/ui/BrandLogo";
@@ -642,6 +643,8 @@ export default function Home() {
           </Reveal>
         </Container>
       </section>
+
+      <ReviewsSection />
     </>
   );
 }

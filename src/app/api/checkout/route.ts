@@ -5,7 +5,8 @@ import { getAccountSession } from "@/lib/auth/account";
 import { getSessionUser } from "@/lib/auth/session";
 import { ensureUserRow, resolveRequestUserId } from "@/lib/server/users";
 import { mergeCartItems, validateCustomer, MAX_CART_SUBTOTAL_INR } from "@/lib/validation";
-import type { CustomerDetails } from "@/lib/types";
+import type { CustomerDetails, PaymentMethod } from "@/lib/types";
+import { sendOrderConfirmationEmail } from "@/lib/server/email";
 
 function generateOrderId(): string {
   return `ECB-${Date.now().toString(36).toUpperCase()}-${randomUUID().slice(0, 8).toUpperCase()}`;
@@ -18,7 +19,8 @@ interface OrderRowShape {
   user_id: string;
   items: unknown;
   subtotal: number;
-  customer: CustomerDetails;
+  customer: CustomerDetails & { paymentMethod?: PaymentMethod };
+  payment_method?: PaymentMethod | null;
   created_at: string;
   status: string;
   delivery_date: string | null;
@@ -36,6 +38,7 @@ function orderResponse(row: OrderRowShape) {
       createdAt: row.created_at,
       status: row.status,
       deliveryDate: row.delivery_date ?? null,
+      paymentMethod: row.payment_method ?? row.customer?.paymentMethod ?? "card",
     },
   });
 }
@@ -45,6 +48,7 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => ({}))) as {
       items?: unknown;
       customer?: Partial<CustomerDetails>;
+      paymentMethod?: unknown;
       idempotencyKey?: unknown;
     };
 
@@ -54,6 +58,11 @@ export async function POST(req: NextRequest) {
         { ok: false, error: "Your cart is empty or contains invalid quantities." },
         { status: 400 },
       );
+    }
+    const paymentMethod: PaymentMethod =
+      body.paymentMethod === "cod" ? "cod" : body.paymentMethod === "card" || body.paymentMethod === undefined ? "card" : "cod";
+    if (body.paymentMethod !== undefined && body.paymentMethod !== "cod" && body.paymentMethod !== "card") {
+      return NextResponse.json({ ok: false, error: "Invalid payment method." }, { status: 400 });
     }
     const customer = validateCustomer(body.customer);
     if (!customer) {
@@ -131,7 +140,7 @@ export async function POST(req: NextRequest) {
     const slugs = items.map((i) => i.slug);
     const { data: rows, error: rowsError } = await sb
       .from("ecobrew_products")
-      .select("slug, price, in_stock")
+      .select("slug, name, price, in_stock")
       .in("slug", slugs);
 
     if (rowsError) {
@@ -141,9 +150,9 @@ export async function POST(req: NextRequest) {
         { status: 500 },
       );
     }
-    const bySlug = new Map<string, { price: number; inStock: boolean }>();
+    const bySlug = new Map<string, { name: string; price: number; inStock: boolean }>();
     for (const row of rows ?? []) {
-      bySlug.set(row.slug, { price: Number(row.price), inStock: row.in_stock !== false });
+      bySlug.set(row.slug, { name: row.name ?? row.slug, price: Number(row.price), inStock: row.in_stock !== false });
     }
     for (const item of items) {
       const product = bySlug.get(item.slug);
@@ -176,7 +185,8 @@ export async function POST(req: NextRequest) {
       user_id: userId,
       items,
       subtotal,
-      customer,
+      customer: { ...customer, paymentMethod },
+      payment_method: paymentMethod,
       created_at: new Date().toISOString(),
       status: "pending",
       delivery_date: null,
@@ -184,13 +194,12 @@ export async function POST(req: NextRequest) {
     };
 
     let { error } = await sb.from("ecobrew_orders").insert([order]);
-    if (error && idempotencyKey && (error.code === "42703" || error.code === "PGRST204")) {
-      // idempotency_key column not migrated yet: retry without it so
-      // checkout keeps working; dedupe activates once the migration runs.
-      console.warn("checkout: idempotency_key column missing; inserting without dedupe.");
-      const { idempotency_key: _ignored, ...withoutKey } = order;
-      void _ignored;
-      ({ error } = await sb.from("ecobrew_orders").insert([withoutKey]));
+    if (error && (error.code === "42703" || error.code === "PGRST204")) {
+      // payment_method / idempotency_key column not migrated yet: retry
+      // without them (payment method still recorded in customer JSON).
+      const { payment_method: _pm, idempotency_key: _ik, ...withoutNewCols } = order;
+      void _pm; void _ik;
+      ({ error } = await sb.from("ecobrew_orders").insert([withoutNewCols]));
     }
     if (error) {
       if (error.code === "23505" && idempotencyKey) {
@@ -209,6 +218,19 @@ export async function POST(req: NextRequest) {
         { status: 500 },
       );
     }
+
+    await sendOrderConfirmationEmail({
+      to: customer.email,
+      orderId: order.id,
+      customerName: customer.name,
+      items: items.map((it) => ({
+        name: bySlug.get(it.slug)!.name,
+        qty: it.qty,
+        price: bySlug.get(it.slug)!.price,
+      })),
+      total: subtotal,
+      paymentMethod,
+    });
 
     return orderResponse(order);
   } catch (e) {

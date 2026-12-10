@@ -1,0 +1,134 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useAuth } from "@/components/auth/AuthProvider";
+import Button from "@/components/ui/Button";
+
+interface Review {
+  id: string;
+  name: string;
+  productSlug: string | null;
+  rating: number;
+  body: string;
+  createdAt: string;
+}
+
+function Stars({ rating }: { rating: number }) {
+  return (
+    <span aria-label={`${rating} out of 5 stars`} className="text-amber-500">
+      {"★".repeat(rating)}
+      <span className="text-moss/40">{"★".repeat(5 - rating)}</span>
+    </span>
+  );
+}
+
+export default function ReviewsSection({ productSlug }: { productSlug?: string }) {
+  const { user } = useAuth();
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [rating, setRating] = useState(5);
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const qs = productSlug ? `?product=${encodeURIComponent(productSlug)}` : "";
+      const res = await fetch(`/api/reviews${qs}`);
+      const data = (await res.json().catch(() => ({}))) as { reviews?: Review[] };
+      setReviews(Array.isArray(data.reviews) ? data.reviews : []);
+    } catch {
+      setReviews([]);
+    } finally {
+      setLoaded(true);
+    }
+  }, [productSlug]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => { if (!cancelled) void load(); });
+    return () => { cancelled = true; };
+  }, [load]);
+
+  const submit = async () => {
+    setSubmitting(true);
+    setError("");
+    try {
+      const res = await fetch("/api/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rating, body: text, productSlug: productSlug ?? null }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { review?: Review; error?: string };
+      if (!res.ok || !data.review) throw new Error(data.error || "Could not save your review.");
+      setReviews((prev) => [data.review as Review, ...prev]);
+      setText("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save your review.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <section className="py-16 sm:py-24 bg-oat" aria-label="Customer reviews">
+      <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
+        <h2 className="font-display text-3xl font-bold text-soil">Customer reviews</h2>
+        <p className="mt-2 text-sm text-moss">Real reviews from TeaRX customers.</p>
+
+        {loaded && reviews.length === 0 ? (
+          <p className="mt-8 rounded-2xl bg-white/60 px-5 py-4 text-sm text-moss ring-1 ring-leaf-deep/8">
+            No reviews yet — be the first to share how your TeaRX piece feels at home.
+          </p>
+        ) : (
+          <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {reviews.map((review) => (
+              <li key={review.id} className="rounded-2xl bg-white/60 p-5 ring-1 ring-leaf-deep/8">
+                <Stars rating={review.rating} />
+                <p className="mt-2 text-sm leading-relaxed text-leaf-deep">{review.body}</p>
+                <p className="mt-3 text-xs text-moss">{review.name}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {user ? (
+          <div className="mt-10 rounded-2xl bg-white/60 p-5 ring-1 ring-leaf-deep/8">
+            <h3 className="text-sm font-semibold text-leaf-deep">Write a review</h3>
+            <div className="mt-3 flex items-center gap-2" role="radiogroup" aria-label="Your rating">
+              {[1, 2, 3, 4, 5].map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={rating === value}
+                  aria-label={`${value} star${value > 1 ? "s" : ""}`}
+                  onClick={() => setRating(value)}
+                  className={`text-2xl leading-none ${value <= rating ? "text-amber-500" : "text-moss/40"}`}
+                >
+                  ★
+                </button>
+              ))}
+            </div>
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              maxLength={1000}
+              rows={3}
+              placeholder="How is your TeaRX piece holding up?"
+              className="mt-3 w-full rounded-xl border border-moss/25 bg-white/70 px-4 py-3 text-sm text-leaf-deep outline-none focus:border-sprout"
+            />
+            {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+            <div className="mt-3">
+              <Button onClick={submit} disabled={submitting || text.trim().length < 3}>
+                {submitting ? "Posting…" : "Post review"}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-8 text-sm text-moss">Sign in to write a review.</p>
+        )}
+      </div>
+    </section>
+  );
+}

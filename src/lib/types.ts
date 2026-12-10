@@ -29,6 +29,8 @@ export interface CustomerDetails {
   pincode: string;
 }
 
+export type PaymentMethod = "cod" | "card";
+
 export type OrderStatus = "pending" | "approved" | "in_transit" | "delivered" | "cancelled";
 
 export interface Order {
@@ -40,6 +42,7 @@ export interface Order {
   createdAt: string;
   status: OrderStatus; // lifecycle, managed from the admin panel
   deliveryDate?: string | null; // ISO date set by admin when approved/shipped
+  paymentMethod?: PaymentMethod;
 }
 
 export interface ContactMessage {

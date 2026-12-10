@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { CONTACT_EMAIL, NAV_LINKS } from "@/lib/constants";
+import { CONTACT_EMAIL, INSTAGRAM_HANDLE, INSTAGRAM_URL, NAV_LINKS } from "@/lib/constants";
 import BrandLogo from "@/components/ui/BrandLogo";
 import Container from "./Container";
 
@@ -67,6 +67,12 @@ export default function Footer() {
               <li>
                 <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-white transition-colors">
                   {CONTACT_EMAIL}
+                </a>
+              </li>
+              <li>
+                <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 hover:text-white transition-colors" aria-label="TeaRX on Instagram">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r="0.6" fill="currentColor" stroke="none" /></svg>
+                  Instagram {INSTAGRAM_HANDLE}
                 </a>
               </li>
               <li>Customer Care Team</li>

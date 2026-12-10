@@ -285,3 +285,23 @@ grant execute on function public.tearx_rate_limit_check(text) to service_role;
 grant execute on function public.tearx_rate_limit_record(text, integer, integer) to service_role;
 grant execute on function public.tearx_rate_limit_reset(text) to service_role;
 
+
+-- COD payment method, deck-story prices (₹25–₹50), reviews
+-- (mirror of 20261211000000_cod_prices_reviews.sql).
+alter table public.ecobrew_orders
+  add column if not exists payment_method text
+  check (payment_method in ('cod', 'card'));
+
+create table if not exists public.ecobrew_reviews (
+  id uuid primary key default gen_random_uuid(),
+  user_id text not null references public.ecobrew_users(user_id) on delete cascade,
+  product_slug text,
+  rating integer not null check (rating between 1 and 5),
+  body text not null check (char_length(body) between 3 and 1000),
+  approved boolean not null default true,
+  created_at timestamptz not null default now()
+);
+alter table public.ecobrew_reviews enable row level security;
+drop policy if exists "ecobrew_reviews_public_read" on public.ecobrew_reviews;
+create policy "ecobrew_reviews_public_read" on public.ecobrew_reviews
+  for select using (approved = true);

@@ -19,7 +19,7 @@ export const products: Product[] = [
     slug: "leaf-pen-stand",
     name: "Leaf Pen Stand",
     category: "pen-stands",
-    price: 199,
+    price: 40,
     shortDescription: "A desk pen stand turned from pressed tea-leaf composite.",
     description:
       "Every pen stand starts its life in a chai glass. The spent leaves are cleaned, dried, and pressed with a compostable binder into a sturdy stand that holds pens, pencils, and brushes. Each one is hand-shaped, so no two are quite alike.",
@@ -33,7 +33,7 @@ export const products: Product[] = [
     slug: "tea-cup-organiser",
     name: "Tea Cup Organiser",
     category: "pen-stands",
-    price: 249,
+    price: 40,
     shortDescription: "A two-tier organiser for a tidy, leaf-made desk.",
     description:
       "A compact two-tier organiser for stationery, phone, and small odds and ends. The rich tea-brown finish comes from the leaf fibre itself — no dyes added.",
@@ -46,7 +46,7 @@ export const products: Product[] = [
     slug: "leaf-coaster-set",
     name: "Leaf Coaster Set",
     category: "stationery",
-    price: 149,
+    price: 25,
     shortDescription: "A set of four coasters, each one a single pressed leaf.",
     description:
       "Four coasters pressed from a single batch of dried tea leaves. They are light, heat-tolerant, and naturally matte — a quiet reminder of what the cup once held.",
@@ -60,7 +60,7 @@ export const products: Product[] = [
     slug: "spoon-bookmark",
     name: "Spoon Bookmark",
     category: "stationery",
-    price: 99,
+    price: 25,
     shortDescription: "A slim bookmark with a tea-leaf edge.",
     description:
       "A thin, flexible bookmark made from the same hardened leaf composite as our furniture. The edge is shaped like a spoon — a nod to the chai spoon it once stirred with.",
@@ -73,7 +73,7 @@ export const products: Product[] = [
     slug: "leaf-notebook",
     name: "Leaf Notebook",
     category: "stationery",
-    price: 299,
+    price: 35,
     shortDescription: "A notebook bound in tea-leaf composite covers.",
     description:
       "A lined notebook with hard covers made from the pressed-leaf material. The paper inside is recycled; the cover is pure chaipatti. It ages gracefully and gets smoother as you use it.",
@@ -86,7 +86,7 @@ export const products: Product[] = [
     slug: "mini-chair",
     name: "Mini Chair",
     category: "furniture",
-    price: 999,
+    price: 50,
     shortDescription: "A child-sized chair, sculpted from tea-leaf board.",
     description:
       "Our signature piece. A small, sturdy chair for a child's room, shaped from thick board of compressed tea leaves and a food-safe binder. It is proof that household waste can become real furniture.",
@@ -100,7 +100,7 @@ export const products: Product[] = [
     slug: "mini-table",
     name: "Mini Table",
     category: "furniture",
-    price: 1299,
+    price: 50,
     shortDescription: "A low side table, leaf-made.",
     description:
       "A low side table that pairs with the Mini Chair. The hardened leaf composite is sanded smooth and finished with a natural wax, giving it a warm, woody feel.",
@@ -113,7 +113,7 @@ export const products: Product[] = [
     slug: "wall-leaf-tile",
     name: "Wall Leaf Tile",
     category: "decor",
-    price: 179,
+    price: 35,
     shortDescription: "A decorative tile pressed with a real leaf imprint.",
     description:
       "A wall tile with the imprint of a single tea leaf pressed into its face. Each tile is cast from a different leaf, making every one unique. Comes with a simple hanging loop.",
@@ -126,7 +126,7 @@ export const products: Product[] = [
     slug: "tea-soil-pots",
     name: "Tea-Soil Pots",
     category: "decor",
-    price: 349,
+    price: 50,
     shortDescription: "Tiny planters that return to the soil.",
     description:
       "Small planters made from the leaf composite, mixed with a little extra fibre so they break down over a season. Plant a seed straight into one — the pot itself composts.",

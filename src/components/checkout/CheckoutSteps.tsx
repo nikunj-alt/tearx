@@ -7,7 +7,7 @@ import { useProductCatalog } from "@/components/product/ProductCatalogProvider";
 import { formatINR } from "@/lib/utils";
 import { buildOrderFromCart, placeOrder } from "@/lib/services/checkout";
 import { useAuth } from "@/components/auth/AuthProvider";
-import type { CustomerDetails } from "@/lib/types";
+import type { CustomerDetails, PaymentMethod } from "@/lib/types";
 import Button from "@/components/ui/Button";
 import { getSavedLiveLocation } from "@/hooks/useLiveLocation";
 import { reverseGeocode } from "@/lib/location";
@@ -44,6 +44,7 @@ export default function CheckoutSteps() {
   const [customer, setCustomer] = useState<CustomerDetails>(initialCustomer);
   const [customerErrors, setCustomerErrors] = useState<Partial<Record<keyof CustomerDetails, string>>>({});
 
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
   const [card, setCard] = useState({ cardName: "", cardNumber: "", expiry: "", cvv: "" });
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
 
@@ -143,6 +144,7 @@ export default function CheckoutSteps() {
   };
 
   const validatePayment = (): boolean => {
+    if (paymentMethod === "cod") { setCardErrors({}); return true; }
     const e: Record<string, string> = {};
     if (!card.cardName.trim()) e.cardName = "Enter the name on the card.";
     const digits = card.cardNumber.replace(/\D/g, "");
@@ -186,7 +188,7 @@ export default function CheckoutSteps() {
     setError("");
     try {
       if (!items.length) throw new Error("Your cart is empty.");
-      const orderDraft = buildOrderFromCart(items, customer, subtotal);
+      const orderDraft = buildOrderFromCart(items, customer, subtotal, paymentMethod);
       const order = await placeOrder(orderDraft);
       window.sessionStorage.setItem("tearx-last-order", JSON.stringify(order));
       clear();
@@ -308,6 +310,8 @@ export default function CheckoutSteps() {
         )}
         {step === 1 && (
           <StepPayment
+            paymentMethod={paymentMethod}
+            onPaymentMethodChange={setPaymentMethod}
             cardName={card.cardName}
             cardNumber={card.cardNumber}
             expiry={card.expiry}
@@ -316,7 +320,7 @@ export default function CheckoutSteps() {
             onChange={setCardField}
           />
         )}
-        {step === 2 && <StepReview items={items} subtotal={subtotal} customer={customer} />}
+        {step === 2 && <StepReview items={items} subtotal={subtotal} customer={customer} paymentMethod={paymentMethod} />}
 
         {error && (
           <p className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>

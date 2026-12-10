@@ -2,8 +2,11 @@
 
 import Input from "@/components/ui/Input";
 import { ShieldIcon } from "@/components/icons";
+import type { PaymentMethod } from "@/lib/types";
 
 export default function StepPayment({
+  paymentMethod,
+  onPaymentMethodChange,
   cardName,
   cardNumber,
   expiry,
@@ -11,6 +14,8 @@ export default function StepPayment({
   errors,
   onChange,
 }: {
+  paymentMethod: PaymentMethod;
+  onPaymentMethodChange: (method: PaymentMethod) => void;
   cardName: string;
   cardNumber: string;
   expiry: string;
@@ -30,6 +35,30 @@ export default function StepPayment({
         </div>
       </div>
 
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Payment method">
+        {([
+          { value: "cod" as const, title: "Cash on Delivery (COD)", body: "Pay in cash or UPI when your order arrives. No card needed." },
+          { value: "card" as const, title: "Card", body: "Pay now by debit or credit card." },
+        ]).map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={paymentMethod === option.value}
+            onClick={() => onPaymentMethodChange(option.value)}
+            className={`rounded-xl border p-4 text-left transition-colors ${paymentMethod === option.value ? "border-sprout bg-sprout/10 ring-1 ring-sprout" : "border-moss/25 bg-white/50 hover:border-sprout/60"}`}
+          >
+            <span className="block text-sm font-semibold text-leaf-deep">{option.title}</span>
+            <span className="mt-1 block text-xs text-moss">{option.body}</span>
+          </button>
+        ))}
+      </div>
+
+      {paymentMethod === "cod" ? (
+        <p className="rounded-xl bg-kraft px-4 py-3 text-sm text-leaf-deep">
+          You will pay the order total on delivery. Please keep the amount ready.
+        </p>
+      ) : (
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <Input
@@ -70,6 +99,7 @@ export default function StepPayment({
           maxLength={4}
         />
       </div>
+      )}
     </div>
   );
 }
