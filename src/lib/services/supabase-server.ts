@@ -51,19 +51,6 @@ function getMockDb(): MockDbStore {
     }
 
     const usersMap = new Map<string, UserRow>();
-    // Pre-seed demo user (userId: demo, password: demo123)
-    usersMap.set("demo", {
-      user_id: "demo",
-      password: "scrypt:URUo695x5F86d8W+N0QZwA==:kfYvnb+H8UvuBmagNzvW93UMfrQjD3ch+jGTLkfkne1RHahKH/dn4nwJxfh8Z0IaCjaS3LukVAE1IrXzvWxQ9g==",
-      name: "Demo Visitor",
-      email: "demo@tearx.local",
-      phone: "+91 9876543210",
-      address: "123 Green Way",
-      city: "Bengaluru",
-      state: "Karnataka",
-      pincode: "560001",
-      created_at: new Date().toISOString(),
-    });
 
     globalStore.__tearx_mock_db = {
       users: usersMap,
@@ -165,11 +152,19 @@ class MockSupabaseServerClient {
             if (db.users.has(uid)) {
               return { data: null, error: { message: `User ID "${uid}" is already taken.`, code: "23505" } };
             }
+            const authId = row.supabase_auth_id;
+            if (authId && [...db.users.values()].some((u) => (u as unknown as Record<string, unknown>).supabase_auth_id === authId)) {
+              return { data: null, error: { message: "duplicate supabase_auth_id", code: "23505" } };
+            }
             db.users.set(uid, row as unknown as UserRow);
           } else if (table === "ecobrew_products") {
             const slug = String(row.slug || "");
             db.products.set(slug, row as unknown as ProductRow);
           } else if (table === "ecobrew_orders") {
+            const key = row.idempotency_key;
+            if (key && [...db.orders.values()].some((o) => o.user_id === row.user_id && (o as unknown as Record<string, unknown>).idempotency_key === key)) {
+              return { data: null, error: { message: "duplicate idempotency_key", code: "23505" } };
+            }
             const id = String(row.id || `ECB-${Date.now()}`);
             db.orders.set(id, row as unknown as OrderRow);
           } else if (table === "ecobrew_contacts") {
@@ -227,6 +222,19 @@ class MockSupabaseServerClient {
     };
   }
 
+  async rpc(fn: string, args?: Record<string, unknown>) {
+    if (fn === "is_admin") {
+      const uid = args?.p_uid;
+      const row = [...getMockDb().users.values()].find(
+        (u) => (u as unknown as Record<string, unknown>).supabase_auth_id === uid,
+      ) as unknown as Record<string, unknown> | undefined;
+      return { data: row?.role === "admin", error: null };
+    }
+    // Rate-limit RPCs are intentionally unimplemented in mock mode; the
+    // caller falls back to its in-memory limiter on error.
+    return { data: null, error: { message: `mock rpc ${fn} not implemented` } };
+  }
+
   storage = {
     from: () => ({
       upload: async (path: string) => {
@@ -257,6 +265,29 @@ function isRealKey(val: string | undefined): boolean {
   );
 }
 
+/**
+ * Mock mode is an explicit, non-production opt-in only
+ * (TEARX_ALLOW_MOCK_DB=1). In production, missing/placeholder Supabase
+ * config fails closed instead of silently serving an in-memory database
+ * whose writes would be lost.
+ */
+export function isMockDbAllowed(): boolean {
+  return (
+    process.env.NODE_ENV !== "production" &&
+    process.env.TEARX_ALLOW_MOCK_DB === "1"
+  );
+}
+
+export function isRealSupabaseConfigured(): boolean {
+  const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return isRealKey(url) && isRealKey(serviceKey);
+}
+
+export function isSupabaseServerConfigured(): boolean {
+  return isRealSupabaseConfigured() || isMockDbAllowed();
+}
+
 export function getSupabaseServer(): SupabaseClient {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -269,19 +300,15 @@ export function getSupabaseServer(): SupabaseClient {
     return cached;
   }
 
-  if (!mockClientInstance) {
-    mockClientInstance = new MockSupabaseServerClient();
+  if (isMockDbAllowed()) {
+    if (!mockClientInstance) {
+      mockClientInstance = new MockSupabaseServerClient();
+    }
+    return mockClientInstance as unknown as SupabaseClient;
   }
-  return mockClientInstance as unknown as SupabaseClient;
-}
 
-export function isSupabaseServerConfigured(): boolean {
-  // Returns true because either real Supabase or in-memory fallback is active
-  return true;
-}
-
-export function isRealSupabaseConfigured(): boolean {
-  const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  return isRealKey(url) && isRealKey(serviceKey);
+  throw new Error(
+    "Supabase server is not configured: set SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY. " +
+      "Refusing to fall back to an in-memory mock database.",
+  );
 }

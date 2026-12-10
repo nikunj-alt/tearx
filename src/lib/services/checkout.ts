@@ -21,6 +21,20 @@ export function buildOrderFromCart(
   };
 }
 
+// One idempotency key per distinct checkout attempt: a double-click or a
+// retry of the same cart+customer reuses the key, so the server returns the
+// original order instead of creating a duplicate. A changed cart/customer
+// (or a completed order) starts a fresh key.
+let pendingAttempt: { fingerprint: string; key: string } | null = null;
+
+function idempotencyKeyFor(order: Omit<Order, "id" | "createdAt">): string {
+  const fingerprint = JSON.stringify({ items: order.items, customer: order.customer });
+  if (!pendingAttempt || pendingAttempt.fingerprint !== fingerprint) {
+    pendingAttempt = { fingerprint, key: crypto.randomUUID() };
+  }
+  return pendingAttempt.key;
+}
+
 export async function placeOrder(order: Omit<Order, "id" | "createdAt">): Promise<Order> {
   // SIMULATED payment — no real charge. The order is recorded by the server.
   await new Promise((resolve) => setTimeout(resolve, 600));
@@ -32,11 +46,13 @@ export async function placeOrder(order: Omit<Order, "id" | "createdAt">): Promis
       items: order.items,
       subtotal: order.subtotal,
       customer: order.customer,
+      idempotencyKey: idempotencyKeyFor(order),
     }),
   });
   const data = (await res.json().catch(() => ({}))) as { order?: Order; error?: string };
   if (!res.ok || !data.order) {
     throw new Error(data.error || "Could not place your order.");
   }
+  pendingAttempt = null;
   return data.order;
 }

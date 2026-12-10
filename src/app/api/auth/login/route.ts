@@ -2,9 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseServer, isSupabaseServerConfigured } from "@/lib/services/supabase-server";
 import { verifyPassword, isHashed, hashPassword } from "@/lib/auth/passwords";
 import { setAccountCookie } from "@/lib/auth/account";
-import { clientIp, isLockedOut, recordFailure, resetRateLimit } from "@/lib/server/rate-limit";
+import { clientIp, checkRateLimit, recordRateLimitHit, resetRateLimit } from "@/lib/server/rate-limit";
 
 const KIND = "login";
+// Verified against when the user does not exist, so response timing does
+// not reveal whether a user id is registered.
+const DUMMY_HASH =
+  "scrypt:AAAAAAAAAAAAAAAAAAAAAA==:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
+const GENERIC_ERROR = "Invalid user ID or password.";
 
 export async function POST(req: NextRequest) {
   try {
@@ -24,14 +29,14 @@ export async function POST(req: NextRequest) {
     }
     if (!isSupabaseServerConfigured()) {
       return NextResponse.json(
-        { ok: false, error: "Supabase server is not configured." },
+        { ok: false, error: "Server is not configured." },
         { status: 500 },
       );
     }
 
     // Locks are keyed by IP and by userId — either being locked blocks login.
-    const ipLock = isLockedOut(KIND, ip);
-    const userLock = isLockedOut(`${KIND}:user`, userId);
+    const ipLock = await checkRateLimit(KIND, ip);
+    const userLock = await checkRateLimit(`${KIND}:user`, userId);
     const lock = ipLock.locked ? ipLock : userLock;
     if (lock.locked) {
       return NextResponse.json(
@@ -48,28 +53,18 @@ export async function POST(req: NextRequest) {
       .maybeSingle();
 
     if (error) {
-      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
-    }
-    if (!data) {
-      recordFailure(KIND, ip);
-      recordFailure(`${KIND}:user`, userId);
-      return NextResponse.json(
-        {
-          ok: false,
-          error: `User ID "${userId}" not found. Please register an account first.`,
-        },
-        { status: 404 },
-      );
+      console.error("login lookup error:", error.message);
+      return NextResponse.json({ ok: false, error: "Server error." }, { status: 500 });
     }
 
-    const ok = await verifyPassword(password, data.password);
-    if (!ok) {
-      recordFailure(KIND, ip);
-      recordFailure(`${KIND}:user`, userId);
-      return NextResponse.json(
-        { ok: false, error: "Incorrect password for this User ID." },
-        { status: 401 },
-      );
+    // Google-linked rows have no usable password; treat them exactly like a
+    // wrong password so this endpoint cannot be used to probe identities.
+    const usable = data && !data.supabase_auth_id;
+    const ok = await verifyPassword(password, usable ? data.password : DUMMY_HASH);
+    if (!usable || !ok) {
+      await recordRateLimitHit(KIND, ip);
+      await recordRateLimitHit(`${KIND}:user`, userId);
+      return NextResponse.json({ ok: false, error: GENERIC_ERROR }, { status: 401 });
     }
 
     // Silently upgrade legacy plaintext passwords to an scrypt hash.
@@ -80,8 +75,8 @@ export async function POST(req: NextRequest) {
         .eq("user_id", userId);
     }
 
-    resetRateLimit(KIND, ip);
-    resetRateLimit(`${KIND}:user`, userId);
+    await resetRateLimit(KIND, ip);
+    await resetRateLimit(`${KIND}:user`, userId);
 
     const account = {
       userId: data.user_id as string,

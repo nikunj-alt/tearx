@@ -18,12 +18,22 @@ const nextConfig: NextConfig = {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+              // 'unsafe-eval' is dev-only (React debugging); production
+              // never gets it. 'unsafe-inline' remains because Next.js
+              // injects inline bootstrap scripts and nonce-based CSP would
+              // force dynamic rendering, which is incompatible with this
+              // app's cacheComponents/partial-prerendering setup (see
+              // Next.js CSP guide). Revisit if rendering model changes.
+              process.env.NODE_ENV === "development"
+                ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+                : "script-src 'self' 'unsafe-inline'",
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob: https://*.supabase.co",
               "font-src 'self' data:",
               "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
               "frame-src https://accounts.google.com https://*.google.com",
+              "object-src 'none'",
+              "frame-ancestors 'self'",
               "base-uri 'self'",
               "form-action 'self'",
             ].join("; "),

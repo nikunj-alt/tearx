@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { adminGuard } from "@/lib/server/guards";
 import { getSupabaseServer } from "@/lib/services/supabase-server";
 import { resolveProductImage } from "@/lib/services/products";
-import type { OrderStatus, Product } from "@/lib/types";
+import type { OrderStatus } from "@/lib/types";
+import { validateProductInput } from "@/lib/validation";
 
 /**
  * POST /api/admin
@@ -41,31 +42,31 @@ export async function POST(req: Request) {
   try {
     switch (body.action) {
       case "product:upsert": {
-        const p = (body.product ?? {}) as Partial<Product> & { slug?: string };
-        const slug = p.slug?.trim().toLowerCase().replace(/\s+/g, "-");
-        if (!slug || !p.name?.trim()) {
-          return NextResponse.json(
-            { ok: false, error: "Slug and name are required." },
-            { status: 400 },
-          );
+        const result = validateProductInput(
+          (body.product ?? {}) as Record<string, unknown>,
+        );
+        if ("error" in result) {
+          return NextResponse.json({ ok: false, error: result.error }, { status: 400 });
         }
+        const p = result.product;
         const { error } = await db.from("ecobrew_products").upsert([
           {
-            slug,
-            name: (p.name ?? "").trim(),
-            category: p.category ?? "decor",
-            price: Number(p.price ?? 0),
-            short_description: p.shortDescription ?? "",
-            description: p.description ?? "",
-            image: resolveProductImage(p.image, slug),
-            impact: p.impact ?? "",
-            in_stock: p.inStock ?? true,
-            featured: p.featured ?? false,
-            related: p.related ?? [],
+            slug: p.slug,
+            name: p.name,
+            category: p.category,
+            price: p.price,
+            short_description: p.shortDescription,
+            description: p.description,
+            image: resolveProductImage(p.image, p.slug),
+            impact: p.impact,
+            in_stock: p.inStock,
+            featured: p.featured,
+            related: p.related,
           },
         ]);
         if (error) {
-          return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+          console.error("admin product upsert error:", error.message);
+          return NextResponse.json({ ok: false, error: "Could not save product." }, { status: 500 });
         }
         return NextResponse.json({ ok: true });
       }
@@ -76,7 +77,8 @@ export async function POST(req: Request) {
           .update({ in_stock: !!body.inStock })
           .eq("slug", String(body.slug ?? ""));
         if (error) {
-          return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+          console.error("admin action db error:", error.message);
+          return NextResponse.json({ ok: false, error: "Database error." }, { status: 500 });
         }
         return NextResponse.json({ ok: true });
       }
@@ -87,7 +89,8 @@ export async function POST(req: Request) {
           .delete()
           .eq("slug", String(body.slug ?? ""));
         if (error) {
-          return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+          console.error("admin action db error:", error.message);
+          return NextResponse.json({ ok: false, error: "Database error." }, { status: 500 });
         }
         return NextResponse.json({ ok: true });
       }
@@ -102,7 +105,8 @@ export async function POST(req: Request) {
           .update({ status })
           .eq("id", String(body.id ?? ""));
         if (error) {
-          return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+          console.error("admin action db error:", error.message);
+          return NextResponse.json({ ok: false, error: "Database error." }, { status: 500 });
         }
         return NextResponse.json({ ok: true });
       }
@@ -120,13 +124,14 @@ export async function POST(req: Request) {
           .update({ delivery_date: date, status: date ? "in_transit" : "approved" })
           .eq("id", id);
         if (error) {
-          return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+          console.error("admin action db error:", error.message);
+          return NextResponse.json({ ok: false, error: "Database error." }, { status: 500 });
         }
         return NextResponse.json({ ok: true });
       }
 
       case "contact:reply": {
-        const reply = typeof body.reply === "string" ? body.reply.trim() : "";
+        const reply = typeof body.reply === "string" ? body.reply.trim().slice(0, 4000) : "";
         if (!reply) {
           return NextResponse.json({ ok: false, error: "Reply is empty." }, { status: 400 });
         }
@@ -135,7 +140,8 @@ export async function POST(req: Request) {
           .update({ reply, replied_at: new Date().toISOString() })
           .eq("id", String(body.id ?? ""));
         if (error) {
-          return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+          console.error("admin action db error:", error.message);
+          return NextResponse.json({ ok: false, error: "Database error." }, { status: 500 });
         }
         return NextResponse.json({ ok: true });
       }

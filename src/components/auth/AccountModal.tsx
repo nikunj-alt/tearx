@@ -153,9 +153,9 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
       showToast("Username must be 3–24 characters: lowercase, numbers, _ . -", "error");
       return;
     }
-    if (password.length < 4) {
+    if (password.length < 10) {
       setLoading(false);
-      showToast("Password must be at least 4 characters.", "error");
+      showToast("Password must be at least 10 characters.", "error");
       return;
     }
 
@@ -361,21 +361,6 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
               </button>
             </div>
 
-            {/* Demo quick login hint */}
-            <div className="mt-5 border-t border-leaf-deep/10 pt-3 text-center">
-              <button
-                type="button"
-                onClick={() => {
-                  setUserId("demo");
-                  setPassword("demo123");
-                  setView("login");
-                }}
-                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition-colors"
-              >
-                <span>⚡</span>
-                <span>Quick Demo: @demo / demo123</span>
-              </button>
-            </div>
           </div>
         )}
 
@@ -483,16 +468,6 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
                 </div>
 
                 <div className="flex items-center justify-between pt-1 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setUserId("demo");
-                      setPassword("demo123");
-                    }}
-                    className="text-tea font-semibold hover:underline"
-                  >
-                    Auto-fill Demo
-                  </button>
                   <span className="text-stone">TeaRX</span>
                 </div>
 

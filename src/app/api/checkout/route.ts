@@ -3,28 +3,41 @@ import { randomUUID } from "node:crypto";
 import { getSupabaseServer, isSupabaseServerConfigured } from "@/lib/services/supabase-server";
 import { getAccountSession } from "@/lib/auth/account";
 import { getSessionUser } from "@/lib/auth/session";
-import { ensureUserRow } from "@/lib/server/users";
-import type { CartItem, CustomerDetails } from "@/lib/types";
+import { ensureUserRow, resolveRequestUserId } from "@/lib/server/users";
+import { mergeCartItems, validateCustomer, MAX_CART_SUBTOTAL_INR } from "@/lib/validation";
+import type { CustomerDetails } from "@/lib/types";
 
 function generateOrderId(): string {
   return `ECB-${Date.now().toString(36).toUpperCase()}-${randomUUID().slice(0, 8).toUpperCase()}`;
 }
 
-function validCustomer(c: Partial<CustomerDetails>): c is CustomerDetails {
-  return Boolean(c.name && c.email && c.address && c.city && c.state && c.pincode);
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{8,128}$/;
+
+interface OrderRowShape {
+  id: string;
+  user_id: string;
+  items: unknown;
+  subtotal: number;
+  customer: CustomerDetails;
+  created_at: string;
+  status: string;
+  delivery_date: string | null;
 }
 
-function cleanItems(raw: unknown): CartItem[] | null {
-  if (!Array.isArray(raw) || raw.length === 0) return null;
-  const items: CartItem[] = [];
-  for (const it of raw) {
-    if (!it || typeof it !== "object") return null;
-    const { slug, qty } = it as { slug?: unknown; qty?: unknown };
-    if (typeof slug !== "string" || slug.trim() === "") return null;
-    if (!Number.isInteger(qty) || (qty as number) <= 0 || (qty as number) > 1000) return null;
-    items.push({ slug, qty: qty as number });
-  }
-  return items;
+function orderResponse(row: OrderRowShape) {
+  return NextResponse.json({
+    ok: true,
+    order: {
+      id: row.id,
+      userId: row.user_id,
+      items: row.items,
+      subtotal: Number(row.subtotal),
+      customer: row.customer,
+      createdAt: row.created_at,
+      status: row.status,
+      deliveryDate: row.delivery_date ?? null,
+    },
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -32,53 +45,101 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => ({}))) as {
       items?: unknown;
       customer?: Partial<CustomerDetails>;
+      idempotencyKey?: unknown;
     };
 
-    const items = cleanItems(body.items);
+    const items = mergeCartItems(body.items);
     if (!items) {
       return NextResponse.json(
         { ok: false, error: "Your cart is empty or contains invalid quantities." },
         { status: 400 },
       );
     }
-    if (!body.customer || !validCustomer(body.customer)) {
+    const customer = validateCustomer(body.customer);
+    if (!customer) {
       return NextResponse.json(
-        { ok: false, error: "Complete shipping details are required." },
+        {
+          ok: false,
+          error:
+            "Complete shipping details are required, with a valid email, Indian mobile number and 6-digit pincode.",
+        },
+        { status: 400 },
+      );
+    }
+    const idempotencyKey =
+      typeof body.idempotencyKey === "string" &&
+      IDEMPOTENCY_KEY_RE.test(body.idempotencyKey)
+        ? body.idempotencyKey
+        : null;
+    if (body.idempotencyKey !== undefined && !idempotencyKey) {
+      return NextResponse.json(
+        { ok: false, error: "Invalid idempotency key." },
         { status: 400 },
       );
     }
 
-    // Server-verified identity: local account cookie first, then Google session.
+    if (!isSupabaseServerConfigured()) {
+      return NextResponse.json(
+        { ok: false, error: "Server is not configured." },
+        { status: 500 },
+      );
+    }
+
+    // Server-verified identity: local account cookie first, then Google
+    // session resolved by auth id (never an email-derived id).
     const account = await getAccountSession();
     const google = await getSessionUser();
-    const userId = account?.userId || google?.userId;
+    const userId = await resolveRequestUserId(account, google);
     if (!userId) {
       return NextResponse.json(
         { ok: false, error: "An account is required to place an order." },
         { status: 401 },
       );
     }
-    if (!isSupabaseServerConfigured()) {
-      return NextResponse.json(
-        { ok: false, error: "Supabase server is not configured." },
-        { status: 500 },
-      );
+
+    const sb = getSupabaseServer();
+
+    // Idempotent replay: a retried/double-submitted checkout returns the
+    // original order instead of creating a duplicate. If the
+    // idempotency_key column does not exist yet (migration pending), this
+    // lookup errors and we proceed without dedupe rather than failing.
+    if (idempotencyKey) {
+      const { data: existing, error: lookupError } = await sb
+        .from("ecobrew_orders")
+        .select("*")
+        .eq("user_id", userId)
+        .eq("idempotency_key", idempotencyKey)
+        .maybeSingle();
+      if (!lookupError && existing) {
+        return orderResponse(existing as OrderRowShape);
+      }
+      if (lookupError) {
+        console.warn(
+          "checkout idempotency lookup unavailable (run the latest Supabase migration):",
+          lookupError.message,
+        );
+      }
     }
 
-    // Defense-in-depth: make sure the FK target row exists for any auth path.
-    await ensureUserRow({ userId, name: account?.name || google?.name, email: account?.email || google?.email });
+    // Defense-in-depth: make sure the FK target row exists for local accounts.
+    if (account) {
+      await ensureUserRow({ userId, name: account.name, email: account.email });
+    }
 
-    // Server-side validation: load products from the DB and recompute the total.
-    // Never trust the client-sent subtotal.
+    // Server-side validation: load products from the DB and recompute the
+    // total. Never trust the client-sent subtotal.
     const slugs = items.map((i) => i.slug);
-    const sb = getSupabaseServer();
     const { data: rows, error: rowsError } = await sb
       .from("ecobrew_products")
       .select("slug, price, in_stock")
       .in("slug", slugs);
 
     if (rowsError) {
-      return NextResponse.json({ ok: false, error: rowsError.message }, { status: 500 });
+      console.error("checkout product lookup error:", rowsError.message);
+      return NextResponse.json(
+        { ok: false, error: "Could not verify your cart. Please try again." },
+        { status: 500 },
+      );
     }
     const bySlug = new Map<string, { price: number; inStock: boolean }>();
     for (const row of rows ?? []) {
@@ -86,7 +147,7 @@ export async function POST(req: NextRequest) {
     }
     for (const item of items) {
       const product = bySlug.get(item.slug);
-      if (!product) {
+      if (!product || !Number.isFinite(product.price) || product.price <= 0) {
         return NextResponse.json(
           { ok: false, error: `Unknown product: ${item.slug}` },
           { status: 400 },
@@ -99,39 +160,57 @@ export async function POST(req: NextRequest) {
         );
       }
     }
-    const subtotal = Math.round(
-      items.reduce((sum, it) => sum + (bySlug.get(it.slug)!.price * it.qty), 0) * 100,
-    ) / 100;
+    const subtotal =
+      Math.round(
+        items.reduce((sum, it) => sum + bySlug.get(it.slug)!.price * it.qty, 0) * 100,
+      ) / 100;
+    if (subtotal > MAX_CART_SUBTOTAL_INR) {
+      return NextResponse.json(
+        { ok: false, error: "Order total exceeds the maximum allowed." },
+        { status: 400 },
+      );
+    }
 
-    const order = {
+    const order: OrderRowShape & { idempotency_key?: string } = {
       id: generateOrderId(),
       user_id: userId,
       items,
       subtotal,
-      customer: body.customer,
+      customer,
       created_at: new Date().toISOString(),
       status: "pending",
       delivery_date: null,
+      ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
     };
 
-    const { error } = await sb.from("ecobrew_orders").insert([order]);
+    let { error } = await sb.from("ecobrew_orders").insert([order]);
+    if (error && idempotencyKey && (error.code === "42703" || error.code === "PGRST204")) {
+      // idempotency_key column not migrated yet: retry without it so
+      // checkout keeps working; dedupe activates once the migration runs.
+      console.warn("checkout: idempotency_key column missing; inserting without dedupe.");
+      const { idempotency_key: _ignored, ...withoutKey } = order;
+      void _ignored;
+      ({ error } = await sb.from("ecobrew_orders").insert([withoutKey]));
+    }
     if (error) {
-      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+      if (error.code === "23505" && idempotencyKey) {
+        // Lost a race with a concurrent identical submit: return the winner.
+        const { data: existing } = await sb
+          .from("ecobrew_orders")
+          .select("*")
+          .eq("user_id", userId)
+          .eq("idempotency_key", idempotencyKey)
+          .maybeSingle();
+        if (existing) return orderResponse(existing as OrderRowShape);
+      }
+      console.error("checkout insert error:", error.message);
+      return NextResponse.json(
+        { ok: false, error: "Could not place your order. Please try again." },
+        { status: 500 },
+      );
     }
 
-    return NextResponse.json({
-      ok: true,
-      order: {
-        id: order.id,
-        userId,
-        items: order.items,
-        subtotal: order.subtotal,
-        customer: order.customer,
-        createdAt: order.created_at,
-        status: order.status,
-        deliveryDate: null,
-      },
-    });
+    return orderResponse(order);
   } catch (e) {
     console.error("checkout error", e);
     return NextResponse.json({ ok: false, error: "Server error." }, { status: 500 });
