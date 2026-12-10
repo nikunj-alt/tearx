@@ -22,7 +22,8 @@ export interface OrderRow {
   user_id: string | null;
   items: CartItem[];
   subtotal: number;
-  customer: CustomerDetails;
+  customer: CustomerDetails & { paymentMethod?: "cod" | "card" };
+  payment_method?: "cod" | "card" | null;
   status: OrderStatus;
   delivery_date: string | null;
   idempotency_key?: string | null;

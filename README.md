@@ -138,6 +138,9 @@ Open [http://localhost:3000](http://localhost:3000).
 | `NEXT_PUBLIC_SITE_URL` | yes | Deployed origin (OAuth redirect + sitemap) |
 | `TEARX_SESSION_SECRET` | no | Signs all httpOnly session cookies |
 | `SUPABASE_SERVICE_ROLE_KEY` | no | Server-only writes (bypasses RLS) |
+| `RESEND_API_KEY` | no | Order confirmation email via Resend (optional) |
+| `EMAIL_FROM` | no | Verified sender for order emails |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | no | SMTP fallback for order emails (optional) |
 
 Legacy fallback `ECOBREW_SESSION_SECRET` is still honored, and
 `TEARX_ALLOW_MOCK_DB=1` enables an in-memory mock DB for local development

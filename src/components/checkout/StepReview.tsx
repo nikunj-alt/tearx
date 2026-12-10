@@ -3,16 +3,18 @@
 import Image from "next/image";
 import { useProductCatalog } from "@/components/product/ProductCatalogProvider";
 import { formatINR } from "@/lib/utils";
-import type { CartItem, CustomerDetails } from "@/lib/types";
+import type { CartItem, CustomerDetails, PaymentMethod } from "@/lib/types";
 
 export default function StepReview({
   items,
   subtotal,
   customer,
+  paymentMethod = "cod",
 }: {
   items: CartItem[];
   subtotal: number;
   customer: CustomerDetails;
+  paymentMethod?: PaymentMethod;
 }) {
   const { getProduct } = useProductCatalog();
   return (
@@ -49,6 +51,13 @@ export default function StepReview({
             {customer.address}, {customer.city}, {customer.state} — {customer.pincode}
           </p>
           <p className="mt-1 text-moss">{customer.email} · {customer.phone}</p>
+        </div>
+      </div>
+
+      <div>
+        <h3 className="mb-3 text-sm font-medium text-moss">Payment</h3>
+        <div className="rounded-2xl bg-white/60 px-5 py-4 text-sm text-leaf-deep ring-1 ring-leaf-deep/8">
+          {paymentMethod === "cod" ? "Cash on Delivery (COD) — pay on delivery" : "Card"}
         </div>
       </div>
 

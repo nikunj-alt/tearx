@@ -12,6 +12,7 @@ import { formatINR } from "@/lib/utils";
 import { useProductCatalog } from "@/components/product/ProductCatalogProvider";
 import { LeafIcon } from "@/components/icons";
 import BrandLogo from "@/components/ui/BrandLogo";
+import ReviewsSection from "@/components/reviews/ReviewsSection";
 
 export default function ProductDetailPage() {
   const params = useParams<{ slug: string }>();
@@ -24,6 +25,7 @@ export default function ProductDetailPage() {
   const related = getRelatedProducts(product.slug, product.category);
 
   return (
+    <>
     <Container className="py-12 sm:py-20">
       {/* Breadcrumb */}
       <nav className="mb-8 flex items-center gap-2 text-sm text-moss" aria-label="Breadcrumb">
@@ -81,5 +83,7 @@ export default function ProductDetailPage() {
         </section>
       )}
     </Container>
+    <ReviewsSection productSlug={slug} />
+    </>
   );
 }

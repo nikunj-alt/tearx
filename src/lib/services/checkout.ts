@@ -1,4 +1,4 @@
-import type { CartItem, CustomerDetails, Order } from "../types";
+import type { CartItem, CustomerDetails, Order, PaymentMethod } from "../types";
 
 /**
  * Order-building is isolated here so a real payment gateway / database can
@@ -11,6 +11,7 @@ export function buildOrderFromCart(
   items: CartItem[],
   customer: CustomerDetails,
   subtotal: number,
+  paymentMethod: PaymentMethod = "cod",
 ): Omit<Order, "id" | "createdAt"> {
   return {
     items,
@@ -18,6 +19,7 @@ export function buildOrderFromCart(
     customer,
     status: "pending",
     deliveryDate: null,
+    paymentMethod,
   };
 }
 
@@ -28,7 +30,7 @@ export function buildOrderFromCart(
 let pendingAttempt: { fingerprint: string; key: string } | null = null;
 
 function idempotencyKeyFor(order: Omit<Order, "id" | "createdAt">): string {
-  const fingerprint = JSON.stringify({ items: order.items, customer: order.customer });
+  const fingerprint = JSON.stringify({ items: order.items, customer: order.customer, paymentMethod: order.paymentMethod });
   if (!pendingAttempt || pendingAttempt.fingerprint !== fingerprint) {
     pendingAttempt = { fingerprint, key: crypto.randomUUID() };
   }
@@ -46,6 +48,7 @@ export async function placeOrder(order: Omit<Order, "id" | "createdAt">): Promis
       items: order.items,
       subtotal: order.subtotal,
       customer: order.customer,
+      paymentMethod: order.paymentMethod ?? "cod",
       idempotencyKey: idempotencyKeyFor(order),
     }),
   });
