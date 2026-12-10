@@ -28,6 +28,12 @@ export interface OrderEmail {
   paymentMethod: "cod" | "card";
 }
 
+/** Env values set via CLI stdin can carry trailing CRLF; trim before use. */
+function env(name: string): string | undefined {
+  const v = process.env[name]?.trim();
+  return v ? v : undefined;
+}
+
 function inr(n: number): string {
   return `₹${n.toLocaleString("en-IN")}`;
 }
@@ -59,9 +65,9 @@ export function orderEmailText(order: OrderEmail): { subject: string; text: stri
 }
 
 async function sendViaResend(order: OrderEmail): Promise<boolean> {
-  const key = process.env.RESEND_API_KEY;
+  const key = env("RESEND_API_KEY");
   if (!key) return false;
-  const from = process.env.EMAIL_FROM || process.env.RESEND_FROM || "TeaRX <onboarding@resend.dev>";
+  const from = env("EMAIL_FROM") || env("RESEND_FROM") || "TeaRX <onboarding@resend.dev>";
   const { subject, text } = orderEmailText(order);
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -77,17 +83,20 @@ async function sendViaResend(order: OrderEmail): Promise<boolean> {
 
 /** Minimal SMTP client (AUTH LOGIN, implicit TLS or STARTTLS). */
 function sendViaSmtp(order: OrderEmail): Promise<boolean> {
-  const host = process.env.SMTP_HOST;
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
+  const host = env("SMTP_HOST");
+  const user = env("SMTP_USER");
+  const pass = env("SMTP_PASS")?.replace(/\s+/g, "");
   if (!host || !user || !pass) return Promise.resolve(false);
-  const port = Number(process.env.SMTP_PORT || 587);
-  const from = process.env.SMTP_FROM || process.env.EMAIL_FROM || user;
+  const port = Number(env("SMTP_PORT") || 587);
+  const from = env("SMTP_FROM") || env("EMAIL_FROM") || user;
   const { subject, text } = orderEmailText(order);
+  const encodedSubject = `=?UTF-8?B?${Buffer.from(subject, "utf8").toString("base64")}?=`;
   const message = [
     `From: ${from}`,
-    `To: ${order.to}`,
-    `Subject: ${subject}`,
+    `To: ${order.to.trim()}`,
+    `Subject: ${encodedSubject}`,
+    `Date: ${new Date().toUTCString()}`,
+    `Message-ID: <${order.orderId}@tearx.vercel.app>`,
     "MIME-Version: 1.0",
     'Content-Type: text/plain; charset="utf-8"',
     "",
@@ -105,22 +114,23 @@ function sendViaSmtp(order: OrderEmail): Promise<boolean> {
       Buffer.from(user).toString("base64"),
       Buffer.from(pass).toString("base64"),
       `MAIL FROM:<${from.replace(/.*<([^>]+)>.*/, "$1")}>`,
-      `RCPT TO:<${order.to}>`,
+      `RCPT TO:<${order.to.trim()}>`,
       "DATA",
       message,
       "QUIT",
     ];
-    const fail = () => {
+    const fail = (why: string) => {
+      console.warn("order email: SMTP failed", why, "step", step);
       try { socket.destroy(); } catch { /* already closed */ }
       resolve(false);
     };
-    const timer = setTimeout(fail, 15000);
+    const timer = setTimeout(() => fail("timeout"), 15000);
     const onData = (chunk: Buffer) => {
       buffer += chunk.toString();
       if (!/\r\n$/.test(buffer) || /^\d{3}-/m.test(buffer.split("\r\n").slice(-2)[0] ?? "")) return;
       const code = Number(buffer.slice(0, 3));
       buffer = "";
-      if (code >= 400) { clearTimeout(timer); fail(); return; }
+      if (code >= 400) { clearTimeout(timer); fail(`server ${code}`); return; }
       if (step === 0 && port !== 465 && !(socket instanceof tls.TLSSocket)) {
         // STARTTLS upgrade after greeting/EHLO on submission ports.
         socket.write("STARTTLS\r\n");
@@ -135,12 +145,13 @@ function sendViaSmtp(order: OrderEmail): Promise<boolean> {
           socket.write(commands[0] + "\r\n");
           step = 1;
         });
-        socket.on("error", fail);
+        socket.on("error", (e) => fail(e.message));
         return;
       }
       if (step >= commands.length) {
         clearTimeout(timer);
         try { socket.end(); } catch { /* done */ }
+        console.log("order email: SMTP sent", order.orderId);
         resolve(true);
         return;
       }
@@ -152,7 +163,7 @@ function sendViaSmtp(order: OrderEmail): Promise<boolean> {
         ? tls.connect({ host, port, servername: host })
         : net.connect({ host, port });
     socket.on("data", onData);
-    socket.on("error", () => { clearTimeout(timer); fail(); });
+    socket.on("error", (e) => { clearTimeout(timer); fail(e.message); });
   });
 }
 
@@ -160,7 +171,8 @@ export async function sendOrderConfirmationEmail(order: OrderEmail): Promise<voi
   try {
     if (!order.to) return;
     if (await sendViaResend(order)) return;
-    await sendViaSmtp(order);
+    const sent = await sendViaSmtp(order);
+    if (!sent) console.warn("order email: not sent", order.orderId);
   } catch (e) {
     console.warn("order email skipped:", e instanceof Error ? e.message : "unknown error");
   }
