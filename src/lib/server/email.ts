@@ -88,19 +88,31 @@ function sendViaSmtp(order: OrderEmail): Promise<boolean> {
   const pass = env("SMTP_PASS")?.replace(/\s+/g, "");
   if (!host || !user || !pass) return Promise.resolve(false);
   const port = Number(env("SMTP_PORT") || 587);
-  const from = env("SMTP_FROM") || env("EMAIL_FROM") || user;
+  // Gmail silently drops / spam-files mail whose header From does not match
+  // the authenticated account, so always send as SMTP_USER (display name
+  // from SMTP_FROM if it carries one), never a stale EMAIL_FROM address.
+  const fromSetting = env("SMTP_FROM") || "";
+  const displayName = fromSetting.replace(/<[^>]*>/, "").trim() || "TeaRX";
+  const from = `${displayName} <${user}>`;
   const { subject, text } = orderEmailText(order);
   const encodedSubject = `=?UTF-8?B?${Buffer.from(subject, "utf8").toString("base64")}?=`;
+  // Base64-encode the body: raw 8-bit UTF-8 (₹, —) with no
+  // Content-Transfer-Encoding is malformed and Gmail may accept then drop it.
+  const encodedBody = Buffer.from(text, "utf8")
+    .toString("base64")
+    .replace(/.{1,76}/g, "$&\r\n")
+    .trimEnd();
   const message = [
     `From: ${from}`,
     `To: ${order.to.trim()}`,
+    `Reply-To: ${user}`,
     `Subject: ${encodedSubject}`,
     `Date: ${new Date().toUTCString()}`,
-    `Message-ID: <${order.orderId}@tearx.vercel.app>`,
     "MIME-Version: 1.0",
     'Content-Type: text/plain; charset="utf-8"',
+    "Content-Transfer-Encoding: base64",
     "",
-    text.replace(/\n/g, "\r\n"),
+    encodedBody,
     ".",
   ].join("\r\n");
 
@@ -113,7 +125,7 @@ function sendViaSmtp(order: OrderEmail): Promise<boolean> {
       "AUTH LOGIN",
       Buffer.from(user).toString("base64"),
       Buffer.from(pass).toString("base64"),
-      `MAIL FROM:<${from.replace(/.*<([^>]+)>.*/, "$1")}>`,
+      `MAIL FROM:<${user}>`,
       `RCPT TO:<${order.to.trim()}>`,
       "DATA",
       message,
