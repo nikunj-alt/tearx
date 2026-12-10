@@ -6,12 +6,14 @@ import LiveLocationButton from "@/components/location/LiveLocationButton";
 import type { CustomerDetails } from "@/lib/types";
 
 const STATE_OPTIONS = [
-  "Andhra Pradesh", "Assam", "Bihar", "Chhattisgarh", "Delhi", "Goa",
-  "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka",
-  "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya",
-  "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim",
-  "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand",
-  "West Bengal",
+  "Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh",
+  "Assam", "Bihar", "Chandigarh", "Chhattisgarh",
+  "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Goa", "Gujarat",
+  "Haryana", "Himachal Pradesh", "Jammu and Kashmir", "Jharkhand",
+  "Karnataka", "Kerala", "Ladakh", "Lakshadweep", "Madhya Pradesh",
+  "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha",
+  "Puducherry", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana",
+  "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal",
 ].map((s) => ({ value: s, label: s }));
 
 export default function StepShipping({
@@ -32,7 +34,7 @@ export default function StepShipping({
         value={values.name}
         error={errors.name}
         onChange={(e) => onChange("name", e.target.value)}
-        placeholder="Aarav Sharma"
+        placeholder="Your full name"
         autoComplete="name"
       />
       <Input
@@ -50,7 +52,7 @@ export default function StepShipping({
         value={values.phone}
         error={errors.phone}
         onChange={(e) => onChange("phone", e.target.value)}
-        placeholder="98765 43210"
+        placeholder="10-digit mobile number"
         autoComplete="tel"
       />
       <Input

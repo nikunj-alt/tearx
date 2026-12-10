@@ -54,7 +54,7 @@ export default function Header() {
           </div>
 
           {/* Center: Search Pill (Video 00:58) */}
-          <div className="flex-1 max-w-sm mx-4 hidden md:block">
+          <div className="flex-1 max-w-sm mx-4 hidden lg:block">
             <button
               type="button"
               onClick={openSearch}
@@ -85,7 +85,7 @@ export default function Header() {
             <button
               type="button"
               onClick={openSearch}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-stone hover:bg-black/5 hover:text-soil md:hidden"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-stone hover:bg-black/5 hover:text-soil lg:hidden"
               aria-label="Search"
             >
               <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -96,8 +96,8 @@ export default function Header() {
             {/* Language switcher button */}
             <button
               type="button"
-              onClick={() => updateSetting("language", isHindi ? "en" : "hi")}
-              className="hidden sm:flex items-center gap-1 rounded-full bg-white/60 hover:bg-white px-3 py-1.5 text-xs font-semibold text-soil border border-black/5 shadow-sm transition-all"
+              onClick={() => { setNotifOpen(false); updateSetting("language", isHindi ? "en" : "hi"); }}
+              className="hidden lg:flex items-center gap-1 rounded-full bg-white/60 hover:bg-white px-3 py-1.5 text-xs font-semibold text-soil border border-black/5 shadow-sm transition-all"
               title="Change Language"
             >
               <span>🌐</span>
@@ -108,7 +108,7 @@ export default function Header() {
             <div className="relative hidden sm:block">
               <button
                 type="button"
-                onClick={() => setNotifOpen(!notifOpen)}
+                onClick={() => { setNotifOpen(!notifOpen); setUserMenuOpen(false); setMobileNavOpen(false); }}
                 className="relative flex h-9 w-9 items-center justify-center rounded-full text-stone hover:bg-white/80 hover:text-soil transition-all"
                 aria-label="Notifications"
               >
@@ -147,7 +147,7 @@ export default function Header() {
             {/* Settings Gear (Video 01:44) */}
             <button
               type="button"
-              onClick={openSettings}
+              onClick={() => { setNotifOpen(false); setUserMenuOpen(false); openSettings(); }}
               className="flex h-9 w-9 items-center justify-center rounded-full text-stone hover:bg-white/80 hover:text-soil transition-all"
               aria-label="Settings"
               title="Appearance & Settings"
@@ -159,11 +159,11 @@ export default function Header() {
             {user ? (
               <div className="relative">
                 <button
-                  onClick={() => setUserMenuOpen(!userMenuOpen)}
-                  className="flex min-w-0 max-w-[12rem] items-center gap-2 rounded-full bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-leaf-deep shadow-sm ring-1 ring-leaf-deep/20 hover:bg-white transition-all"
+                  onClick={() => { setUserMenuOpen(!userMenuOpen); setNotifOpen(false); }}
+                  className="flex min-w-0 max-w-[9rem] sm:max-w-[12rem] items-center gap-2 rounded-full bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-leaf-deep shadow-sm ring-1 ring-leaf-deep/20 hover:bg-white transition-all"
                 >
                   <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="truncate">@{user.userId}</span>
+                  <span className="truncate">{user.name?.split(" ")[0] || (user.userId.startsWith("g_") ? "Account" : `@${user.userId}`)}</span>
                 </button>
 
                 {userMenuOpen && (
@@ -201,7 +201,7 @@ export default function Header() {
             ) : (
               <button
                 onClick={() => setIsAuthOpen(true)}
-                className="rounded-full bg-leaf-deep hover:bg-sprout-dark px-4 py-1.5 text-xs font-semibold text-white shadow-soft transition-all"
+                className="shrink-0 whitespace-nowrap rounded-full bg-leaf-deep hover:bg-sprout-dark px-4 py-1.5 text-xs font-semibold text-white shadow-soft transition-all"
               >
                 Sign in
               </button>
@@ -260,8 +260,18 @@ export default function Header() {
   );
 }
 
+const NAV_HI: Record<string, string> = {
+  "/": "होम", "/products": "बाज़ार", "/guides": "गाइड", "/journal": "जर्नल",
+  "/find-us": "हमसे मिलें", "/about": "हमारी कहानी", "/contact": "मदद",
+};
+function navLabel(href: string, label: string, hindi: boolean) {
+  return hindi ? NAV_HI[href] ?? label : label;
+}
+
 function ActiveNavLinks() {
   const pathname = usePathname();
+  const { settings } = useAppSettings();
+  const hindi = settings.language === "hi";
   return (
     <>
       {NAV_LINKS.map((link) => {
@@ -277,7 +287,7 @@ function ActiveNavLinks() {
                 : "text-stone hover:text-leaf-deep"
             }`}
           >
-            {link.label}
+            {navLabel(link.href, link.label, hindi)}
           </Link>
         );
       })}
@@ -287,6 +297,8 @@ function ActiveNavLinks() {
 
 function MobileNavLinks({ onNavigate }: { onNavigate: () => void }) {
   const pathname = usePathname();
+  const { settings } = useAppSettings();
+  const hindi = settings.language === "hi";
   return (
     <>
       {NAV_LINKS.map((link) => {
@@ -303,7 +315,7 @@ function MobileNavLinks({ onNavigate }: { onNavigate: () => void }) {
                 : "bg-white/50 text-leaf-deep hover:bg-white"
             }`}
           >
-            {link.label}
+            {navLabel(link.href, link.label, hindi)}
           </Link>
         );
       })}

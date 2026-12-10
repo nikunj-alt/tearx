@@ -8,13 +8,7 @@ import BrandLogo from "@/components/ui/BrandLogo";
 
 const LANGUAGES: { code: LanguageCode; name: string; native: string }[] = [
   { code: "en", name: "English", native: "English" },
-  { code: "hi", name: "Hindi", native: "हिन्दी" },
-  { code: "bn", name: "Bengali", native: "বাংলা" },
-  { code: "te", name: "Telugu", native: "తెలుగు" },
-  { code: "mr", name: "Marathi", native: "मराठी" },
-  { code: "ta", name: "Tamil", native: "தமிழ்" },
-  { code: "gu", name: "Gujarati", native: "ગુજરાતી" },
-  { code: "kn", name: "Kannada", native: "ಕನ್ನಡ" },
+  { code: "hi", name: "Hindi (navigation)", native: "हिन्दी" },
 ];
 
 export default function SettingsModal() {
@@ -134,7 +128,7 @@ export default function SettingsModal() {
               {/* Language Selector */}
               <div>
                 <label className="text-xs font-semibold uppercase tracking-wider text-tea block mb-2">
-                  Language & Locale (23 Languages)
+                  Language
                 </label>
                 <select
                   value={settings.language}

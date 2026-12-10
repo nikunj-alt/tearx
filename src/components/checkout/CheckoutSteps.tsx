@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/components/cart/CartProvider";
+import { useProductCatalog } from "@/components/product/ProductCatalogProvider";
+import { formatINR } from "@/lib/utils";
 import { buildOrderFromCart, placeOrder } from "@/lib/services/checkout";
 import { useAuth } from "@/components/auth/AuthProvider";
 import type { CustomerDetails } from "@/lib/types";
@@ -30,6 +32,7 @@ const initialCustomer: CustomerDetails = {
 export default function CheckoutSteps() {
   const router = useRouter();
   const { items, subtotal, clear } = useCart();
+  const { getProduct } = useProductCatalog();
 
   const { user, refresh, signOut } = useAuth();
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -215,7 +218,7 @@ export default function CheckoutSteps() {
         <div className="mb-6 flex items-center justify-between rounded-xl bg-white/60 px-5 py-3 shadow-sm border border-moss/15 text-xs text-moss">
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-sprout" />
-            <span>Ordering as <strong className="text-leaf-deep font-semibold">@{user.userId}</strong> ({user.name || user.email})</span>
+            <span>Ordering as <strong className="text-leaf-deep font-semibold">{user.name || user.email || "TeaRX member"}</strong></span>
           </div>
           <button
             onClick={() => {
@@ -228,6 +231,31 @@ export default function CheckoutSteps() {
           </button>
         </div>
       )}
+
+      {/* Order summary — always visible */}
+      <div className="mb-8 rounded-biophilic bg-white/60 p-6 shadow-soft ring-1 ring-leaf-deep/8">
+        <h3 className="font-display text-base font-semibold text-leaf-deep">Order summary</h3>
+        {items.length === 0 ? (
+          <p className="mt-2 text-sm text-moss">Your cart is empty.</p>
+        ) : (
+          <ul className="mt-3 space-y-2 text-sm">
+            {items.map((item) => {
+              const product = getProduct(item.slug);
+              return (
+                <li key={item.slug} className="flex items-center justify-between gap-3">
+                  <span className="text-moss">{product?.name ?? item.slug} × {item.qty}</span>
+                  <span className="font-medium text-leaf-deep">{formatINR((product?.price ?? 0) * item.qty)}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className="mt-4 space-y-1 border-t border-leaf-deep/10 pt-3 text-sm">
+          <p className="flex justify-between"><span className="text-moss">Subtotal</span><span>{formatINR(subtotal)}</span></p>
+          <p className="flex justify-between"><span className="text-moss">Shipping & taxes</span><span>Free / included</span></p>
+          <p className="flex justify-between font-semibold text-leaf-deep"><span>Total</span><span>{formatINR(subtotal)}</span></p>
+        </div>
+      </div>
 
       {/* Step indicator */}
       <ol className="mb-8 flex items-center">
@@ -301,7 +329,10 @@ export default function CheckoutSteps() {
             <span />
           )}
           {step < STEPS.length - 1 ? (
-            <Button onClick={next} disabled={!user}>Continue</Button>
+            <span className="flex flex-col items-end gap-1">
+              <Button onClick={next} disabled={!user}>Continue</Button>
+              {!user && <span className="text-xs text-moss">Sign in above to continue — guest checkout is not available.</span>}
+            </span>
           ) : (
             <Button onClick={handlePlaceOrder} disabled={placing || !user}>
               {placing ? "Placing order…" : "Place order"}

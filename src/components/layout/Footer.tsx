@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { CONTACT_EMAIL, CONTACT_PHONE, NAV_LINKS } from "@/lib/constants";
+import { CONTACT_EMAIL, NAV_LINKS } from "@/lib/constants";
 import BrandLogo from "@/components/ui/BrandLogo";
 import Container from "./Container";
 
@@ -69,7 +69,6 @@ export default function Footer() {
                   {CONTACT_EMAIL}
                 </a>
               </li>
-              <li>{CONTACT_PHONE}</li>
               <li>Customer Care Team</li>
               <li>Indore, Madhya Pradesh, India</li>
             </ul>
@@ -120,10 +119,6 @@ export default function Footer() {
           <div className="flex items-center gap-4">
             <Link href="/cookie-policy" className="hover:text-white transition-colors">
               Cookie Policy
-            </Link>
-            <span>&bull;</span>
-            <Link href="/admin" className="hover:text-white transition-colors">
-              Admin Access
             </Link>
             <span>&bull;</span>
             <span>Zero Plastic &bull; 100% Chai Waste</span>

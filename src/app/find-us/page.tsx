@@ -35,7 +35,7 @@ const PLACES: Place[] = [
     kind: "Direct",
     title: "Reach us",
     body: "For questions about an order or the project, write to us — we read everything.",
-    href: `/mailto:${CONTACT_EMAIL}`,
+    href: `mailto:${CONTACT_EMAIL}`,
     cta: "Send a message",
     external: true,
   },
