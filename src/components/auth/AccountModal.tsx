@@ -543,7 +543,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
                   <input
                     type="password"
                     required
-                    placeholder="At least 4 characters"
+                    placeholder="At least 10 characters"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="w-full rounded-xl border border-leaf-deep/20 bg-white/90 px-3.5 py-2 text-sm text-soil shadow-sm focus:border-leaf-deep focus:outline-none focus:ring-1 focus:ring-leaf-deep"

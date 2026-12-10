@@ -64,6 +64,7 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
   // Sync html root classes for theme, high contrast, text size
   useEffect(() => {
     const root = document.documentElement;
+    root.lang = settings.language === "hi" ? "hi" : "en";
     if (settings.theme === "dark") {
       root.classList.add("dark");
     } else {

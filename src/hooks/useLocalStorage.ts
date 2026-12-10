@@ -1,17 +1,19 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export function useLocalStorage<T>(key: string, initialValue: T) {
-  const [stored, setStored] = useState<T>(() => {
-    if (typeof window === "undefined") return initialValue;
+  // Start from initialValue on server and first client render (hydration
+  // match), then load the persisted value after mount.
+  const [stored, setStored] = useState<T>(initialValue);
+  useEffect(() => {
     try {
       const item = window.localStorage.getItem(key);
-      return item ? (JSON.parse(item) as T) : initialValue;
+      if (item) Promise.resolve().then(() => setStored(JSON.parse(item) as T));
     } catch {
-      return initialValue;
+      /* ignore */
     }
-  });
+  }, [key]);
 
   const setValue = useCallback(
     (value: T | ((prev: T) => T)) => {

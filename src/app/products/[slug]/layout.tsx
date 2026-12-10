@@ -1,3 +1,12 @@
+import type { Metadata } from "next";
+import { products } from "@/lib/data/products";
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const product = products.find((p) => p.slug === slug);
+  return product ? { title: `${product.name} — TeaRX`, description: product.shortDescription } : { title: "Product — TeaRX" };
+}
+
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 

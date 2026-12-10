@@ -12,7 +12,9 @@ export async function GET(req: NextRequest) {
     ).toString("base64url");
 
     // redirect_to must be one of the URLs allowed in the Supabase auth config.
-    const origin = process.env.NEXT_PUBLIC_SITE_URL || req.nextUrl.origin;
+    // Always return to the domain the user started on; a stale
+    // NEXT_PUBLIC_SITE_URL must not send production users to a dev domain.
+    const origin = req.nextUrl.origin;
     const redirectTo = `${origin.replace(/\/+$/, "")}/auth/callback`;
 
     const res = NextResponse.redirect(

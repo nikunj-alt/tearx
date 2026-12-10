@@ -1,7 +1,6 @@
 export const SITE_NAME = "TeaRX";
 export const SITE_TAGLINE = "Used tea leaves make useful things.";
 export const CONTACT_EMAIL = "hello@ecobrew.in";
-export const CONTACT_PHONE = "+91 98765 43210";
 
 export interface NavLink {
   href: string;

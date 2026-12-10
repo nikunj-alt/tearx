@@ -20,6 +20,7 @@ export default function Select({ label, options, error, className = "", id, ...r
         } ${className}`}
         {...rest}
       >
+        <option value="" disabled>Select…</option>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}

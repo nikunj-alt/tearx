@@ -59,6 +59,7 @@ export default function Home() {
     ...products.filter((p) => !p.featured),
   ].slice(0, 3);
   const heroProduct = products.find((p) => p.slug === "leaf-pen-stand") || products[0];
+  const priceOf = (slug: string) => products.find((p) => p.slug === slug)?.price;
 
   const carouselItems: CardStackItem[] = products.map((p) => ({
     id: p.slug,
@@ -266,7 +267,7 @@ export default function Home() {
                   Dual-tier desk stand pressed from 40 glasses of spent chai leaves. Naturally textured, bonded with plant resins and sealed with organic beeswax.
                 </p>
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-leaf-deep/10 pt-4">
-                  <span className="font-display text-xl font-bold text-soil">₹180</span>
+                  <span className="font-display text-xl font-bold text-soil">₹{priceOf("leaf-pen-stand")}</span>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => {
@@ -291,7 +292,7 @@ export default function Home() {
             {/* Bento Card 2: Live Weather & Curing Forecast (2 cols) */}
             <div className="md:col-span-1 lg:col-span-2 rounded-3xl glass-strong border border-white/50 p-6 sm:p-7 flex flex-col justify-between shadow-soft">
               <div>
-                <div className="flex items-center justify-between pb-3 border-b border-leaf-deep/10">
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pb-3 border-b border-leaf-deep/10">
                   <div className="flex items-center gap-2">
                     <span className="text-xl">{weather?.current?.icon ?? "🌡️"}</span>
                     <div>
@@ -413,7 +414,7 @@ export default function Home() {
                   Three cylindrical wells with natural grain to organize pens, clips, and scissors.
                 </p>
                 <div className="mt-4 flex items-center justify-between pt-2 border-t border-leaf-deep/10">
-                  <span className="font-bold text-soil">₹240</span>
+                  <span className="font-bold text-soil">₹{priceOf("tea-cup-organiser")}</span>
                   <Link
                     href="/products/tea-cup-organiser"
                     className="text-xs font-semibold text-tea hover:underline"
@@ -441,7 +442,7 @@ export default function Home() {
                   Plant directly into garden soil — breaks down into rich organic nitrogen fertilizer in 30 days.
                 </p>
                 <div className="mt-4 flex items-center justify-between pt-2 border-t border-leaf-deep/10">
-                  <span className="font-bold text-soil">₹120 (Set of 4)</span>
+                  <span className="font-bold text-soil">₹{priceOf("tea-soil-pots")}</span>
                   <Link
                     href="/products/tea-soil-pots"
                     className="text-xs font-semibold text-tea hover:underline"
@@ -474,7 +475,7 @@ export default function Home() {
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent p-3 flex flex-col justify-end text-white">
                     <p className="text-xs font-bold">Mini Chair</p>
-                    <p className="text-[11px] text-amber-200">₹450 &bull; 120 chai cups</p>
+                    <p className="text-[11px] text-amber-200">₹{priceOf("mini-chair")} &bull; 200 chai cups</p>
                   </div>
                 </div>
 
@@ -487,7 +488,7 @@ export default function Home() {
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent p-3 flex flex-col justify-end text-white">
                     <p className="text-xs font-bold">Mini Table</p>
-                    <p className="text-[11px] text-amber-200">₹520 &bull; 150 chai cups</p>
+                    <p className="text-[11px] text-amber-200">₹{priceOf("mini-table")} &bull; 240 chai cups</p>
                   </div>
                 </div>
               </div>

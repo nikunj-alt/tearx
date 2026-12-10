@@ -1,13 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
 import Button from "@/components/ui/Button";
 import { CartIcon } from "@/components/icons";
 
 export default function AddToCartButton({ slug, inStock }: { slug: string; inStock: boolean }) {
-  const { addItem, openCart } = useCart();
+  const { addItem, openCart, items } = useCart();
   const [qty, setQty] = useState(1);
+  const inCart = items.some((i) => i.slug === slug);
+  useEffect(() => {
+    if (!inCart) Promise.resolve().then(() => setQty(1));
+  }, [inCart]);
 
   return (
     <div className="flex flex-col gap-3 sm:flex-row">
@@ -33,6 +37,7 @@ export default function AddToCartButton({ slug, inStock }: { slug: string; inSto
         disabled={!inStock}
         onClick={() => {
           addItem(slug, qty);
+          setQty(1);
           openCart();
         }}
       >

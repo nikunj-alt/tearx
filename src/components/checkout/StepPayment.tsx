@@ -37,7 +37,7 @@ export default function StepPayment({
             value={cardName}
             error={errors.cardName}
             onChange={(e) => onChange("cardName", e.target.value)}
-            placeholder="Aarav Sharma"
+            placeholder="Name on card"
           />
         </div>
         <div className="sm:col-span-2">
@@ -47,7 +47,7 @@ export default function StepPayment({
             value={cardNumber}
             error={errors.cardNumber}
             onChange={(e) => onChange("cardNumber", e.target.value)}
-            placeholder="4242 4242 4242 4242"
+            placeholder="Card number"
             maxLength={19}
           />
         </div>
@@ -56,7 +56,7 @@ export default function StepPayment({
           value={expiry}
           error={errors.expiry}
           onChange={(e) => onChange("expiry", e.target.value)}
-          placeholder="12/27"
+          placeholder="MM/YY"
           maxLength={5}
         />
         <Input

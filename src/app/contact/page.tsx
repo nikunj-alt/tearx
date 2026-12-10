@@ -6,7 +6,7 @@ import SectionHeading from "@/components/ui/SectionHeading";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
 import AccountModal from "@/components/auth/AccountModal";
-import { CONTACT_EMAIL, CONTACT_PHONE } from "@/lib/constants";
+import { CONTACT_EMAIL } from "@/lib/constants";
 import { useAuth } from "@/components/auth/AuthProvider";
 import BrandLogo from "@/components/ui/BrandLogo";
 
@@ -131,7 +131,6 @@ export default function ContactPage() {
               <li>
                 <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-oat">{CONTACT_EMAIL}</a>
               </li>
-              <li>{CONTACT_PHONE}</li>
             </ul>
           </div>
         </aside>
