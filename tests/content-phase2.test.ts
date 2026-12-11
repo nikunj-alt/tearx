@@ -145,3 +145,15 @@ test("ingredients card is deck-true, accessible, and the hero is not full-height
   assert.ok(page.includes("<IngredientsFeature"), "card is on the homepage");
   assert.ok(!page.includes("min-h-[92vh]"), "hero must not force a near-empty viewport");
 });
+
+test("404 is the 3D chai scene with Nikunj's exact headline", () => {
+  assert.equal(CONTENT_DEFAULTS.not_found_title, "THIS PAGE HAS RIPENED OVER TIME LIKE TEA LEAVES");
+  const page = readFileSync("src/app/not-found.tsx", "utf8");
+  assert.match(page, /ChaiScene/);
+  assert.match(page, /404/);
+  assert.match(page, /href="\/products"/);
+  const scene = readFileSync("src/components/not-found/ChaiScene.tsx", "utf8");
+  assert.match(scene, /await import\("three"\)/, "three loads only on the 404");
+  for (const need of ["prefers-reduced-motion", "visibilitychange", "gravity", "POOL_Y", "pointermove"])
+    assert.ok(scene.includes(need), need);
+});
