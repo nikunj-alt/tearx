@@ -126,3 +126,22 @@ test("homepage leads with the deck line, shop first, no weather/chapters", () =>
   const reviews = readFileSync("src/components/reviews/ReviewsSection.tsx", "utf8");
   assert.match(reviews, /reviews\.length < 3/);
 });
+
+test("ingredients card is deck-true, accessible, and the hero is not full-height", () => {
+  assert.equal(CONTENT_DEFAULTS.home_ingredient_1_sourcing, "Collected from local tea vendors, restaurants and school canteens");
+  assert.equal(CONTENT_DEFAULTS.home_ingredient_2_sourcing, "Purchased");
+  assert.equal(CONTENT_DEFAULTS.home_ingredient_3_sourcing, "Collected locally");
+  assert.match(CONTENT_DEFAULTS.home_ingredient_4_role, /after moulding and drying/);
+  const card = Object.entries(CONTENT_DEFAULTS)
+    .filter(([k]) => k.startsWith("home_ingredient")).map(([, v]) => v).join("\n").toLowerCase();
+  // The deck has no grams-per-cup figures, so no calculator maths or new claims.
+  for (const banned of ["gram", "antibacterial", "compost", "100%", "per cup"])
+    assert.ok(!card.includes(banned), banned);
+  const feature = readFileSync("src/components/home/IngredientsFeature.tsx", "utf8");
+  for (const need of ['role="tablist"', 'role="tab"', 'role="tabpanel"', "aria-selected", "ArrowRight", "min-h-11"])
+    assert.ok(feature.includes(need), need);
+  assert.ok(!feature.toLowerCase().includes("fetch("), "no live data");
+  const page = readFileSync("src/app/page.tsx", "utf8");
+  assert.ok(page.includes("<IngredientsFeature"), "card is on the homepage");
+  assert.ok(!page.includes("min-h-[92vh]"), "hero must not force a near-empty viewport");
+});
