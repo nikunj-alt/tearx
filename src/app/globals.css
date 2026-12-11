@@ -131,3 +131,16 @@ html.high-contrast {
     font-size: 16px;
   }
 }
+
+/* TeaRX admin design system — UI/UX Pro Max app shell / Swiss minimal.
+   Scoped variables so admin system theme never changes the storefront. */
+.admin-shell {
+  --a-bg: #FAFAF9; --a-card: #FFFFFF; --a-text: #0C0A09; --a-muted: #475569;
+  --a-border: #D6D3D1; --a-soft: #F5F5F4; --a-accent: #A16207; color-scheme: light;
+}
+.admin-shell[data-admin-theme="dark"] {
+  --a-bg: #0C1210; --a-card: #131B17; --a-text: #F5F5F4; --a-muted: #A8B3AD;
+  --a-border: #2A3830; --a-soft: #1A241F; --a-accent: #D9A441; color-scheme: dark;
+}
+.admin-shell :focus-visible { outline: 2px solid #176B52; outline-offset: 2px; }
+.admin-shell button, .admin-shell a { transition-duration: 200ms; }
