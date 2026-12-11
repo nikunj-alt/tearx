@@ -322,7 +322,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
                   ✓
                 </span>
                 <p className="text-xs font-medium text-leaf-deep">
-                  {isHindi ? "100% उपयोग की गई चाय पत्ती का पुनर्चक्रण" : "100% upcycled spent chai leaves"}
+                  {isHindi ? "उपयोग की गई चाय पत्ती से बना" : "Made from used chai patti"}
                 </p>
               </div>
               <div className="flex items-start gap-3">
@@ -330,7 +330,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
                   ✓
                 </span>
                 <p className="text-xs font-medium text-leaf-deep">
-                  {isHindi ? "शून्य प्लास्टिक या रासायनिक गोंद" : "Zero plastic or chemical binders"}
+                  {isHindi ? "चावल का आटा, नीम और गोंद" : "Rice flour, neem and gond"}
                 </p>
               </div>
               <div className="flex items-start gap-3">

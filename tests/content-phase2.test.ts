@@ -98,3 +98,15 @@ test("no content key is dead: each is read outside site-content (or via a key fa
     && !/^process_step_\d_/.test(k));
   assert.deepEqual(dead, []);
 });
+
+test("public copy matches the approved deck recipe and scale", () => {
+  const all = Object.values(CONTENT_DEFAULTS).join("\n").toLowerCase();
+  for (const banned of ["turmeric", "cornflour", "cardboard", "lemon-peel", "beeswax", "10,000+", "1,200+", "90 days", "30 days", "hydraulic"])
+    assert.ok(!all.includes(banned), banned);
+  assert.equal(CONTENT_DEFAULTS.home_stat_1_value, "4");
+  assert.equal(CONTENT_DEFAULTS.home_stat_2_value, "10–15");
+  assert.equal(CONTENT_DEFAULTS.home_stat_3_value, "₹25–₹50");
+  assert.match(CONTENT_DEFAULTS.process_step_3_body, /chai patti, rice flour and neem/);
+  assert.match(CONTENT_DEFAULTS.process_step_6_body, /gond/);
+  assert.match(CONTENT_DEFAULTS.footer_promise, /subject to testing/);
+});

@@ -20,8 +20,8 @@ export const NAV_LINKS: NavLink[] = [
 ];
 
 export const HOME_STATS = [
-  { value: "10,000+", label: "Cups of chaipatti rescued" },
-  { value: "1,200+", label: "Products shaped" },
-  { value: "0", label: "New materials added" },
-  { value: "7", label: "Steps, leaf to product" },
+  { value: "4", label: "Ingredients in our material" },
+  { value: "10–15", label: "Initial products per week" },
+  { value: "₹25–₹50", label: "Planned selling prices" },
+  { value: "~1 week", label: "Per production cycle" },
 ];
