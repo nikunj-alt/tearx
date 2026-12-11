@@ -766,7 +766,7 @@ function Settings({ d, act }: { d: Data; act: Act }) {
         journal (4 fixed entries), legal/cookie text, reviews headings, 404, checkout heading, footer and SEO
         titles/descriptions (search titles refresh within about a minute). Still in code (ask Muse to change):
         links and page layout, images, product categories themselves, auth/cart/account and form-error wording,
-        weather labels, the Hindi nav labels (Hindi still overrides your English nav), and the payment flow itself.
+        the Hindi nav labels (Hindi still overrides your English nav), and the payment flow itself.
         Stock counts are optional per product — empty means untracked. Contact replies are stored, not emailed.</p></div>
   </>;
 }
