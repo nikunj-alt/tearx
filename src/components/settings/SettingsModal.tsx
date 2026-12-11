@@ -302,10 +302,10 @@ export default function SettingsModal() {
               <div className="rounded-2xl bg-white/70 p-5 border border-leaf-deep/10 text-xs text-moss space-y-2 leading-relaxed">
                 <p>
                   TeaRX is an independent circular-economy brand built on a simple idea: used tea leaves are a resource, not rubbish.
-                  Chai culture across India generates metric tons of spent wet tea leaves daily, typically landfilled.
+                  After every cup, the used chai patti is usually thrown away.
                 </p>
                 <p>
-                  TeaRX provides transparent traceability from chai stall collection to finished artisanal pieces.
+                  TeaRX collects chai patti locally and makes small batches with rice flour, neem leaves and gond.
                 </p>
               </div>
             </div>

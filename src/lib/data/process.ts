@@ -3,37 +3,37 @@ import type { ProcessStep } from "../types";
 export const processSteps: ProcessStep[] = [
   {
     n: 1,
-    title: "Collect the chai",
-    body: "We gather the used tea leaves — chaipatti — from chai stalls, homes, and cafés across the neighbourhood. What would be rubbish is our raw material.",
+    title: "Collect chai patti",
+    body: "We collect used chai patti from local tea vendors, restaurants and school canteens. What would be thrown away is our primary raw material.",
   },
   {
     n: 2,
-    title: "Clean & disinfect",
-    body: "The leaves are boiled with turmeric, a natural antiseptic, to kill any microbes and leave a warm, earthy scent.",
+    title: "Gather the ingredients",
+    body: "Four ingredients in all: used chai patti, purchased rice flour, neem leaves collected locally, and gond for the finishing layer.",
   },
   {
     n: 3,
-    title: "Sun-dry & harden",
-    body: "We sun-dry the boiled leaves completely, pulling out the moisture so the fibres stiffen and are ready to work with.",
+    title: "Prepare the mixture",
+    body: "We prepare the mixture from chai patti, rice flour and neem leaves — the rice flour is the binding component that helps hold it together.",
   },
   {
     n: 4,
-    title: "Grind to powder",
-    body: "The dry leaves are blended into a fine, consistent powder — the base of everything we make.",
+    title: "Mould it",
+    body: "The mixture is shaped into products in batches — coasters, pen stands, pots and decor.",
   },
   {
     n: 5,
-    title: "Mix the dough",
-    body: "We blend the powder with cornflour, a little cardboard mash, lemon-peel extract, and water into a workable dough. The lemon peel is a natural binder and deodoriser.",
+    title: "Dry the batch",
+    body: "The moulded pieces dry as part of a batch-production cycle of about one week.",
   },
   {
     n: 6,
-    title: "Shape it",
-    body: "The dough is pressed and moulded into pen stands, stationery, and decor — each piece shaped by hand.",
+    title: "Apply gond",
+    body: "After moulding and drying, we apply gond as a finishing layer — it improves the surface finish and adds firmness and a slight shine.",
   },
   {
     n: 7,
-    title: "Harden & finish",
-    body: "The shaped pieces dry and harden into strong, finished products, sanded smooth and ready for a desk or a home.",
+    title: "Finish the piece",
+    body: "The finished piece is ready for a desk or a home. Our initial target is 10–15 products a week, with production recorded every week.",
   },
 ];
