@@ -1,6 +1,5 @@
 "use client";
 
-import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import Container from "@/components/layout/Container";
@@ -18,41 +17,12 @@ import { ArrowRightIcon } from "@/components/icons";
 import BrandLogo from "@/components/ui/BrandLogo";
 import { useAppSettings } from "@/context/AppSettingsContext";
 import { useCart } from "@/components/cart/CartProvider";
-import { useWeather } from "@/hooks/useWeather";
 import { useSiteContent } from "@/hooks/useSiteContent";
-
-function formatTime(date: Date) {
-  return date.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
-}
-
-function aqiLabel(value: number) {
-  if (value <= 50) return "Good";
-  if (value <= 100) return "Moderate";
-  if (value <= 150) return "Unhealthy (sensitive)";
-  if (value <= 200) return "Unhealthy";
-  if (value <= 300) return "Very unhealthy";
-  return "Hazardous";
-}
-
-function StatTile({ label, value, icon, sub }: { label: string; value: string; icon: string; sub?: string }) {
-  return (
-    <div className="rounded-2xl bg-white/60 p-3 border border-leaf-deep/10">
-      <div className="flex items-center justify-between">
-        <span className="text-sm">{icon}</span>
-        <span className="text-[10px] uppercase tracking-wider text-tea font-semibold">{label}</span>
-      </div>
-      <p className="mt-1.5 text-sm font-bold text-soil truncate">{value}</p>
-      {sub && <p className="text-[10px] text-stone">{sub}</p>}
-    </div>
-  );
-}
 
 export default function Home() {
   const { products } = useProductCatalog();
   const { openSearch } = useAppSettings();
   const { addItem } = useCart();
-  const [activeWeatherDay, setActiveWeatherDay] = useState<number>(0);
-  const { weather, loading, error, permissionDenied, refreshLocation } = useWeather();
   const c = useSiteContent();
 
   const featuredExplicit = products.filter((p) => p.featured);
@@ -62,11 +32,14 @@ export default function Home() {
   ].slice(0, 3);
   const heroProduct = products.find((p) => p.slug === "leaf-pen-stand") || products[0];
   const priceOf = (slug: string) => products.find((p) => p.slug === slug)?.price;
+  const prices = products.map((p) => p.price);
+  const priceRange = prices.length ? `₹${Math.min(...prices)}–₹${Math.max(...prices)}` : c.home_stat_3_value;
+  const codEnabled = c.cod_enabled === "true";
 
   const carouselItems: CardStackItem[] = products.map((p) => ({
     id: p.slug,
     title: p.name,
-    description: p.shortDescription,
+    description: `₹${p.price} · ${p.shortDescription}`,
     imageSrc: p.image,
     href: `/products/${p.slug}`,
   }));
@@ -102,20 +75,10 @@ export default function Home() {
               <span>{c.hero_eyebrow}</span>
             </div>
 
-            {/* Headline matching video: GROW + SMARTER (italic serif) */}
-            <div className="space-y-1">
-              <h1 className="font-display text-4xl font-extrabold tracking-tight text-white sm:text-6xl lg:text-7xl leading-none">
-                {c.hero_title}
-              </h1>
-              <div className="flex items-baseline gap-3 flex-wrap">
-                <span className="font-serif italic font-normal text-amber-200 text-5xl sm:text-6xl lg:text-7xl leading-none">
-                  {c.hero_title_accent}
-                </span>
-                <span className="font-display text-xl sm:text-2xl font-light text-white/90 tracking-wide">
-                  {c.hero_with_label} <strong className="font-bold text-emerald-400">{c.store_name}</strong>
-                </span>
-              </div>
-            </div>
+            <h1 className="font-display text-4xl font-extrabold tracking-tight text-white sm:text-6xl lg:text-7xl leading-[1.02]">
+              {c.hero_title}{" "}
+              <span className="font-serif italic font-normal text-amber-200">{c.hero_title_accent}</span>
+            </h1>
 
             {/* Subtitle */}
             <p className="mt-6 max-w-xl text-base sm:text-lg leading-relaxed text-stone-200">
@@ -136,6 +99,13 @@ export default function Home() {
                 </button>
               </Link>
             </div>
+
+            {/* Buy path above the fold: real price range + payment, from live settings */}
+            <p className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-white">
+              <span>{priceRange}</span>
+              {codEnabled && <span className="rounded-full bg-emerald-400/20 px-3 py-1 text-xs text-emerald-100 border border-emerald-300/40">Cash on Delivery available</span>}
+              <span className="font-medium text-white/75">{c.home_stat_2_value} pieces a week, small batches</span>
+            </p>
 
             {/* Floating Mobile & Desktop Search Trigger Pill (Video 01:05) */}
             <div className="mt-8">
@@ -210,6 +180,35 @@ export default function Home() {
           <span>{c.hero_scroll_label}</span>
           <span className="animate-bounce">↓</span>
         </div>
+      </section>
+
+      {/* Featured Products Grid */}
+      <section className="py-14 sm:py-20 bg-kraft/50">
+        <Container>
+          <Reveal>
+            <div className="flex items-end justify-between gap-4">
+              <SectionHeading tag={c.home_featured_tag} title={c.home_featured_title} />
+              <Link
+                href="/products"
+                className="hidden shrink-0 items-center gap-2 border-b-2 border-tea/60 pb-0.5 text-sm font-semibold text-tea transition-colors hover:border-leaf-deep hover:text-leaf-deep sm:inline-flex"
+              >
+                {c.home_featured_cta} <ArrowRightIcon className="h-4 w-4" />
+              </Link>
+            </div>
+          </Reveal>
+          <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+            {featured.map((product, i) => (
+              <Reveal key={product.slug} delay={i * 0.08}>
+                <ProductCard product={product} />
+              </Reveal>
+            ))}
+          </div>
+          <div className="mt-10 text-center sm:hidden">
+            <Link href="/products">
+              <Button fullWidth variant="outline">{c.home_featured_cta_mobile}</Button>
+            </Link>
+          </div>
+        </Container>
       </section>
 
       {/* Stats Bar */}
@@ -290,115 +289,7 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Bento Card 2: Live Weather & Curing Forecast (2 cols) */}
-            <div className="md:col-span-1 lg:col-span-2 rounded-3xl glass-strong border border-white/50 p-6 sm:p-7 flex flex-col justify-between shadow-soft">
-              <div>
-                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 pb-3 border-b border-leaf-deep/10">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl">{weather?.current?.icon ?? "🌡️"}</span>
-                    <div>
-                      <h3 className="font-display text-base font-bold text-leaf-deep">
-                        {weather?.city ?? "Indore, India"}
-                      </h3>
-                      <p className="text-[11px] text-stone">
-                        {weather
-                          ? `Live weather · updated ${formatTime(weather.updatedAt)}`
-                          : "Fetching live weather…"}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900">
-                    {weather?.current ? `${Math.round(weather.current.temp)}°C ${weather.current.condition}` : "…"}
-                  </span>
-                </div>
-
-                {permissionDenied && (
-                  <div className="mt-3 flex items-center justify-between gap-2 rounded-2xl bg-white/60 border border-leaf-deep/10 px-3 py-2">
-                    <span className="text-[11px] text-stone">
-                      Showing default (Indore) forecast.
-                    </span>
-                    <button
-                      type="button"
-                      onClick={refreshLocation}
-                      className="shrink-0 rounded-full bg-leaf-deep px-3 py-1 text-[11px] font-semibold text-white hover:bg-sprout-dark transition-colors"
-                    >
-                      Use my location
-                    </button>
-                  </div>
-                )}
-
-                {loading && !weather && (
-                  <div className="mt-4 space-y-3 animate-pulse">
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {[0, 1, 2, 3].map((i) => (
-                        <div key={i} className="h-16 rounded-2xl bg-white/50" />
-                      ))}
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                      {[0, 1, 2, 3, 4, 5].map((i) => (
-                        <div key={i} className="h-24 rounded-2xl bg-white/50" />
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {weather?.current && (
-                  <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    <StatTile label="Feels like" value={`${Math.round(weather.current.feelsLike)}°`} icon="🌡️" />
-                    <StatTile label="Humidity" value={`${Math.round(weather.current.humidity)}%`} icon="💧" />
-                    <StatTile label="Wind" value={`${Math.round(weather.current.windKmh)} km/h`} icon="🍃" />
-                    <StatTile label="Rain today" value={`${weather.current.precipitationMm.toFixed(1)} mm`} icon="🌧️" />
-                    {weather.aqi != null && (
-                      <StatTile label="Air Quality" value={`${weather.aqi} AQI`} icon="🫁" sub={aqiLabel(weather.aqi)} />
-                    )}
-                  </div>
-                )}
-
-                {weather?.daily.length ? (
-                  <>
-                    <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">
-                      {weather.daily.map((item, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setActiveWeatherDay(idx)}
-                          className={`flex flex-col items-center rounded-2xl p-2.5 text-center transition-all ${
-                            activeWeatherDay === idx
-                              ? "bg-leaf-deep text-white shadow-soft scale-105"
-                              : "bg-white/60 text-soil hover:bg-white"
-                          }`}
-                        >
-                          <span className="text-xs font-bold">{item.day}</span>
-                          <span className="text-lg my-1">{item.icon}</span>
-                          <span className="text-xs font-semibold">{item.high}°</span>
-                          <span className={`text-[10px] ${activeWeatherDay === idx ? "text-emerald-200" : "text-stone"}`}>
-                            {item.rainMm > 0 ? `${item.rainMm}mm` : "Dry"}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="mt-5 rounded-2xl bg-white/70 p-3.5 border border-leaf-deep/10">
-                      <div className="flex items-center justify-between text-xs font-semibold text-leaf-deep">
-                        <span>{weather.daily[activeWeatherDay].day}, {weather.daily[activeWeatherDay].date} · {weather.daily[activeWeatherDay].condition}</span>
-                        <span>Max {weather.daily[activeWeatherDay].high}°</span>
-                      </div>
-                      <p className="text-[11px] text-stone mt-1">
-                        {weather.daily[activeWeatherDay].rainMm > 10
-                          ? c.home_weather_wet
-                          : c.home_weather_dry}
-                      </p>
-                    </div>
-                  </>
-                ) : null}
-
-                {error && !weather && (
-                  <p className="mt-4 text-xs text-red-600">Couldn&apos;t load live weather right now. Please try again shortly.</p>
-                )}
-              </div>
-            </div>
-
-            {/* Bento Card 3: Tea Cup Organiser */}
+            {/* Bento Card 2: Tea Cup Organiser */}
             <div className="rounded-3xl glass-strong border border-white/50 p-6 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
               <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-kraft">
                 <Image
@@ -426,7 +317,7 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Bento Card 4: Tea-Soil Seedling Pots */}
+            {/* Bento Card 3: Tea-Soil Seedling Pots */}
             <div className="rounded-3xl glass-strong border border-white/50 p-6 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
               <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-kraft">
                 <Image
@@ -454,8 +345,8 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Bento Card 5: Decor & Stationery Showcase (2 cols) */}
-            <div className="md:col-span-2 lg:col-span-2 rounded-3xl glass-strong border border-white/50 p-6 sm:p-7 flex flex-col justify-between shadow-soft">
+            {/* Bento Card 4: Decor & Stationery Showcase (full width) */}
+            <div className="md:col-span-3 lg:col-span-4 rounded-3xl glass-strong border border-white/50 p-6 sm:p-7 flex flex-col justify-between shadow-soft">
               <div className="flex items-center justify-between pb-3 border-b border-leaf-deep/10">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-tea">{c.home_collection_tag}</span>
@@ -504,7 +395,7 @@ export default function Home() {
         </Container>
       </section>
 
-      {/* Chapter 3: 3D Swiping Card Stack Carousel */}
+      {/* The Range: 3D Swiping Card Stack Carousel */}
       <section className="bg-kraft/80 py-16 sm:py-32 border-y border-leaf-deep/10">
         <Container>
           <Reveal>
@@ -534,7 +425,7 @@ export default function Home() {
         </Container>
       </section>
 
-      {/* Chapter 2: The 7-Step Method */}
+      {/* The 7-Step Method */}
       <section className="py-16 sm:py-32 bg-oat">
         <Container>
           <Reveal>
@@ -569,36 +460,7 @@ export default function Home() {
         </Container>
       </section>
 
-      {/* Featured Products Grid */}
-      <section className="py-16 sm:py-32 bg-kraft/50">
-        <Container>
-          <Reveal>
-            <div className="flex items-end justify-between gap-4">
-              <SectionHeading tag={c.home_featured_tag} title={c.home_featured_title} />
-              <Link
-                href="/products"
-                className="hidden shrink-0 items-center gap-2 border-b-2 border-tea/60 pb-0.5 text-sm font-semibold text-tea transition-colors hover:border-leaf-deep hover:text-leaf-deep sm:inline-flex"
-              >
-                {c.home_featured_cta} <ArrowRightIcon className="h-4 w-4" />
-              </Link>
-            </div>
-          </Reveal>
-          <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
-            {featured.map((product, i) => (
-              <Reveal key={product.slug} delay={i * 0.08}>
-                <ProductCard product={product} />
-              </Reveal>
-            ))}
-          </div>
-          <div className="mt-10 text-center sm:hidden">
-            <Link href="/products">
-              <Button fullWidth variant="outline">{c.home_featured_cta_mobile}</Button>
-            </Link>
-          </div>
-        </Container>
-      </section>
-
-      {/* Story Chapter */}
+      {/* Our Story */}
       <section className="py-16 sm:py-32 bg-oat">
         <Container className="grid items-center gap-14 lg:grid-cols-2">
           <Reveal className="order-2 lg:order-1">

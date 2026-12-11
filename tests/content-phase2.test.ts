@@ -110,3 +110,19 @@ test("public copy matches the approved deck recipe and scale", () => {
   assert.match(CONTENT_DEFAULTS.process_step_6_body, /gond/);
   assert.match(CONTENT_DEFAULTS.footer_promise, /subject to testing/);
 });
+
+test("homepage leads with the deck line, shop first, no weather/chapters", () => {
+  assert.equal(`${CONTENT_DEFAULTS.hero_title} ${CONTENT_DEFAULTS.hero_title_accent}`, "Turning Chai Waste Into Worth");
+  const all = Object.values(CONTENT_DEFAULTS).join("\n");
+  for (const banned of ["GROW", "SMARTER", "TOOLS & ADVISORY", "Circular Modules", "Chapter 1", "Chapter 2", "Chapter 3", "advisory"])
+    assert.ok(!all.includes(banned), banned);
+  assert.ok(!("home_weather_wet" in CONTENT_DEFAULTS) && !("hero_with_label" in CONTENT_DEFAULTS));
+  const page = readFileSync("src/app/page.tsx", "utf8");
+  assert.ok(!page.toLowerCase().includes("weather"));
+  assert.ok(page.indexOf("Featured Products Grid") < page.indexOf("Stats Bar"), "featured first after hero");
+  assert.match(page, /cod_enabled/);
+  const chrome = readFileSync("src/components/layout/StorefrontChrome.tsx", "utf8");
+  assert.ok(!chrome.includes("fallback={<main className=\"flex-1\">{children}"), "fallback must not duplicate children");
+  const reviews = readFileSync("src/components/reviews/ReviewsSection.tsx", "utf8");
+  assert.match(reviews, /reviews\.length < 3/);
+});

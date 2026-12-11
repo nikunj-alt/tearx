@@ -72,6 +72,11 @@ export default function ReviewsSection({ productSlug }: { productSlug?: string }
     }
   };
 
+  // Homepage: only show reviews once there are at least 3 real ones — an
+  // empty "real reviews" section hurts trust. Posting stays on product
+  // pages, which keep their honest empty state.
+  if (!productSlug && (!loaded || reviews.length < 3)) return null;
+
   return (
     <section className="py-16 sm:py-24 bg-oat" aria-label="Customer reviews">
       <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">

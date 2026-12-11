@@ -21,10 +21,13 @@ function Chrome({ children }: { children: ReactNode }) {
   );
 }
 
-/** Storefront header/footer/cart — the admin app shell stands alone. */
+/** Storefront header/footer/cart — the admin app shell stands alone.
+ * The fallback must NOT render {children}: React streams the fallback and
+ * then the resolved tree, so that shipped every page's content twice in
+ * the HTML (crawlers/text extraction saw the whole page duplicated). */
 export default function StorefrontChrome({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={<main className="flex-1">{children}</main>}>
+    <Suspense fallback={<main className="flex-1" aria-busy="true" />}>
       <Chrome>{children}</Chrome>
     </Suspense>
   );
