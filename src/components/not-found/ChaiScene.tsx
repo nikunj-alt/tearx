@@ -105,6 +105,8 @@ export default function ChaiScene() {
       const canopyCount = 900;
       const canopy = new THREE.InstancedMesh(
         leafGeo, new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), canopyCount);
+      const canopyBase: { p: InstanceType<typeof THREE.Vector3>; e: [number, number, number]; s: number; phase: number }[] = [];
+      canopy.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       {
         const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
         const c = new THREE.Color();
@@ -112,8 +114,10 @@ export default function ChaiScene() {
           const tip = tips[Math.floor(rand() * tips.length)];
           const p = tip.clone().add(new THREE.Vector3(
             between(-0.85, 0.85), between(-0.55, 0.75), between(-0.7, 0.7)));
-          q.setFromEuler(e.set(rand() * 6.28, rand() * 6.28, rand() * 6.28));
+          const rot: [number, number, number] = [rand() * 6.28, rand() * 6.28, rand() * 6.28];
+          q.setFromEuler(e.set(...rot));
           const s = between(0.5, 1.05);
+          canopyBase.push({ p: p.clone(), e: rot, s, phase: rand() * 6.28 });
           m.compose(p, q, new THREE.Vector3(s, s, s));
           canopy.setMatrixAt(i, m);
           canopy.setColorAt(i, c.setHex(LEAF_COLOURS[Math.floor(rand() * LEAF_COLOURS.length)]));
@@ -157,44 +161,75 @@ export default function ChaiScene() {
       scene.add(cup);
 
       /* ------------------------------- pool ------------------------------ */
-      const poolUniforms = {
-        uTime: { value: 0 },
-        uImpact: { value: new THREE.Vector2(0.5, 0.5) },
-        uStir: { value: new THREE.Vector3(0.5, 0.5, 0) },
+      /* ------- chai surface: real heightfield wave equation -------
+         Not shader rings. A 160x36 grid integrates the 2D wave equation
+         (each cell pulled by its four neighbours, minus its previous
+         height, damped): disturbances propagate at a finite speed,
+         reflect off the edges, interfere and die down — the way water
+         actually behaves. The cursor injects energy where it moves,
+         and every landing droplet injects its own small impulse. */
+      const GX = 160, GY = 36, POOL_W = 17, POOL_D = 2.6;
+      let hCur = new Float32Array(GX * GY), hPrev = new Float32Array(GX * GY);
+      const inject = (worldX: number, localY: number, amp: number, radius = 3) => {
+        const cx = Math.round(((worldX + POOL_W / 2) / POOL_W) * (GX - 1));
+        const cy = Math.round(((localY + POOL_D / 2) / POOL_D) * (GY - 1));
+        for (let j = -radius; j <= radius; j++) for (let i = -radius; i <= radius; i++) {
+          const x = cx + i, y = cy + j;
+          if (x < 1 || y < 1 || x >= GX - 1 || y >= GY - 1) continue;
+          const d2 = (i * i + j * j) / (radius * radius);
+          if (d2 < 1) hCur[y * GX + x] += amp * Math.cos(d2 * Math.PI * 0.5) ** 2;
+        }
       };
-      const pool = new THREE.Mesh(
-        new THREE.PlaneGeometry(17, 2.6, 96, 24),
-        new THREE.ShaderMaterial({
-          transparent: true, uniforms: poolUniforms,
-          vertexShader: `
-            varying vec2 vUv; uniform float uTime; uniform vec2 uImpact;
-            void main(){
-              vUv = uv; vec3 p = position;
-              float d = distance(uv * vec2(5.0,1.0), uImpact * vec2(5.0,1.0));
-              p.z += sin(d*22.0 - uTime*5.0) * 0.035 * exp(-d*1.6);
-              p.z += sin(uv.x*26.0 + uTime*1.4) * 0.008;
-              gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0);
-            }`,
-          fragmentShader: `
-            varying vec2 vUv; uniform float uTime; uniform vec2 uImpact; uniform vec3 uStir;
-            void main(){
-              vec2 q = vUv * vec2(5.0,1.0);
-              float d = distance(q, uImpact * vec2(5.0,1.0));
-              float rings = pow(0.5 + 0.5*sin(d*26.0 - uTime*5.0), 6.0) * exp(-d*1.35);
-              float sd = distance(q, uStir.xy * vec2(5.0,1.0));
-              float stir = pow(0.5 + 0.5*sin(sd*30.0 - uTime*7.0), 6.0) * exp(-sd*2.2) * uStir.z;
-              float sheen = pow(0.5 + 0.5*sin(vUv.x*40.0 + sin(vUv.y*9.0+uTime)*2.0 - uTime*0.7), 8.0);
-              vec3 deep = vec3(0.10,0.05,0.02), chai = vec3(0.32,0.17,0.06), cream = vec3(0.85,0.62,0.34);
-              vec3 col = mix(deep, chai, smoothstep(0.0,0.75,vUv.y));
-              col += cream * (rings*0.5 + stir*0.6 + sheen*0.07);
-              float edge = smoothstep(0.0,0.16,vUv.y) * smoothstep(1.0,0.82,vUv.y)
-                         * smoothstep(0.0,0.05,vUv.x) * smoothstep(1.0,0.95,vUv.x);
-              gl_FragColor = vec4(col, edge*0.96);
-            }`,
-        }));
+      const stepWaves = () => {
+        for (let y = 1; y < GY - 1; y++) for (let x = 1; x < GX - 1; x++) {
+          const i = y * GX + x;
+          hPrev[i] = ((hCur[i - 1] + hCur[i + 1] + hCur[i - GX] + hCur[i + GX]) / 2 - hPrev[i]) * 0.986;
+        }
+        // Reflecting edges (Neumann): waves bounce back into the pool.
+        for (let x = 0; x < GX; x++) { hPrev[x] = hPrev[GX + x]; hPrev[(GY - 1) * GX + x] = hPrev[(GY - 2) * GX + x]; }
+        for (let y = 0; y < GY; y++) { hPrev[y * GX] = hPrev[y * GX + 1]; hPrev[y * GX + GX - 1] = hPrev[y * GX + GX - 2]; }
+        [hCur, hPrev] = [hPrev, hCur];
+      };
+      const poolGeo = new THREE.BufferGeometry();
+      {
+        const verts = new Float32Array(GX * GY * 3), uvs = new Float32Array(GX * GY * 2), idx: number[] = [];
+        for (let y = 0; y < GY; y++) for (let x = 0; x < GX; x++) {
+          const i = y * GX + x;
+          verts.set([(x / (GX - 1) - 0.5) * POOL_W, (y / (GY - 1) - 0.5) * POOL_D, 0], i * 3);
+          uvs.set([x / (GX - 1), y / (GY - 1)], i * 2);
+          if (x < GX - 1 && y < GY - 1) idx.push(i, i + 1, i + GX, i + 1, i + GX + 1, i + GX);
+        }
+        poolGeo.setIndex(idx);
+        poolGeo.setAttribute("position", new THREE.BufferAttribute(verts, 3).setUsage(THREE.DynamicDrawUsage));
+        poolGeo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+      }
+      const poolUniforms = { uTime: { value: 0 } };
+      const pool = new THREE.Mesh(poolGeo, new THREE.ShaderMaterial({
+        transparent: true, uniforms: poolUniforms, side: THREE.DoubleSide,
+        vertexShader: `
+          varying vec2 vUv; varying float vH;
+          void main(){ vUv = uv; vH = position.z;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+        fragmentShader: `
+          varying vec2 vUv; varying float vH; uniform float uTime;
+          void main(){
+            vec3 deep = vec3(0.10,0.05,0.02), chai = vec3(0.34,0.18,0.06), cream = vec3(0.92,0.68,0.38);
+            vec3 col = mix(deep, chai, smoothstep(0.0,0.8,vUv.y));
+            col += cream * clamp(vH*2.6, -0.25, 0.9);          // crests catch the light
+            col += cream * pow(0.5 + 0.5*sin(vUv.x*40.0 - uTime*0.7), 8.0) * 0.05;
+            float edge = smoothstep(0.0,0.14,vUv.y) * smoothstep(1.0,0.84,vUv.y)
+                       * smoothstep(0.0,0.04,vUv.x) * smoothstep(1.0,0.96,vUv.x);
+            gl_FragColor = vec4(col, edge*0.97);
+          }`,
+      }));
       pool.rotation.x = -1.18;
       pool.position.set(0, POOL_Y, 0.4);
       scene.add(pool);
+      const drawWaves = () => {
+        const pos = poolGeo.attributes.position;
+        for (let i = 0; i < GX * GY; i++) pos.setZ(i, hCur[i] * 0.6);
+        pos.needsUpdate = true;
+      };
 
       // Soft ground shadow catcher under everything.
       const ground = new THREE.Mesh(new THREE.PlaneGeometry(24, 8),
@@ -308,6 +343,11 @@ export default function ChaiScene() {
         }
       }
 
+      // One wind for everything: slow gusts with a faster flutter on top,
+      // so canopy, falling leaves and drift all agree with each other.
+      const windAt = (t: number) =>
+        Math.sin(t * 0.45) * 0.55 + Math.sin(t * 1.13 + 2) * 0.3 + Math.sin(t * 3.7) * 0.15;
+
       /* ------------------------------ layout ----------------------------- */
       const lip = new THREE.Vector3(1.55, 1.5, 0.3);
       const impact = new THREE.Vector3(0.7, POOL_Y + 0.05, 0.3);
@@ -349,7 +389,6 @@ export default function ChaiScene() {
           lip.set(1.62, 1.52, 0.3); treeX = Math.min(halfW - 0.6, 5.6); tree.scale.setScalar(1.08);
         }
         tree.position.set(treeX, 0, -1.1);
-        poolUniforms.uImpact.value.set(0.5 + (lip.x - 0.85) / 17, 0.52);
         buildStream();
       };
       layout();
@@ -363,7 +402,10 @@ export default function ChaiScene() {
         d.v.set(between(-0.95, -0.55), between(-0.35, -0.05), between(-0.08, 0.08));
       };
       // Pre-fill the stream so the first frame is already pouring.
+      let waveAcc = 0;
       const step = (dt: number, t: number) => {
+        waveAcc += dt;
+        while (waveAcc >= 1 / 60) { stepWaves(); stepWaves(); waveAcc -= 1 / 60; }
         let budget = Math.round(dt * 560);
         for (const d of particles) {
           if (!d.live) { if (budget-- > 0) spawn(d); else continue; }
@@ -376,6 +418,7 @@ export default function ChaiScene() {
           }
           d.p.addScaledVector(d.v, dt);
           if (d.p.y <= POOL_Y + 0.06) {
+            inject(d.p.x, (d.p.z - 0.4) * 1.4, Math.max(-0.016, d.v.y * 0.004), 2); // drop hits chai
             if (d.v.y < -1.6 && rand() < 0.3) {                // splash crown
               d.p.y = POOL_Y + 0.07;
               d.v.set(between(-1.5, 1.5), between(1.0, 2.6), between(-0.6, 0.6));
@@ -385,14 +428,18 @@ export default function ChaiScene() {
         }
         for (const l of leaves) {
           if (l.rest > 0) { l.rest -= dt; if (l.rest <= 0) respawnLeaf(l); continue; }
-          l.p.y -= dt * 0.42;                                  // terminal velocity, leaf-like
-          l.p.x += Math.sin(t * 1.3 + l.phase) * dt * 0.55 - dt * 0.14;
+          const gust = windAt(t);
+          l.p.y -= dt * (0.42 - Math.max(gust, 0) * 0.12);     // gusts hold leaves up
+          l.p.x += (Math.sin(t * 1.3 + l.phase) * 0.55 - 0.25 - gust * 0.85) * dt;
           l.p.z += Math.cos(t * 0.9 + l.phase) * dt * 0.22;
-          if (l.p.y <= POOL_Y + 0.1) { l.p.y = POOL_Y + 0.1; l.rest = between(2, 6); }
+          if (l.p.y <= POOL_Y + 0.1) {
+            l.p.y = POOL_Y + 0.1; l.rest = between(2, 6);
+            inject(l.p.x, (l.p.z - 0.4) * 1.4, -0.035, 3);    // leaf lands, chai ripples
+          }
         }
       };
 
-      const pointer = { pos: new THREE.Vector3(0, 0, 0.3), active: false, strength: 0 };
+      const pointer = { pos: new THREE.Vector3(0, 0, 0.3), last: new THREE.Vector3(0, 0, 0.3), active: false, strength: 0 };
       const onPointer = (ev: PointerEvent) => {
         const r = el.getBoundingClientRect();
         const ndc = new THREE.Vector3(((ev.clientX - r.left) / r.width) * 2 - 1,
@@ -400,7 +447,12 @@ export default function ChaiScene() {
         const dir = ndc.sub(camera.position).normalize();
         pointer.pos.copy(camera.position).addScaledVector(dir, (0.3 - camera.position.z) / dir.z);
         pointer.active = true; pointer.strength = 1;
-        poolUniforms.uStir.value.set(0.5 + pointer.pos.x / 17, 0.5, 1);
+        // Moving over the chai pushes it: energy scales with cursor speed,
+        // strongest on the pool itself, gentler when stirring the stream.
+        const speed = Math.min(pointer.pos.distanceTo(pointer.last), 1.2);
+        pointer.last.copy(pointer.pos);
+        if (speed > 0.004) inject(pointer.pos.x, Math.max(-1.1, Math.min(1.1, (pointer.pos.y - POOL_Y) * 0.7)),
+          -Math.min(0.16, speed * (pointer.pos.y < POOL_Y + 1.4 ? 0.55 : 0.18)), 5);
       };
       const onLeave = () => { pointer.active = false; };
       el.addEventListener("pointermove", onPointer);
@@ -435,7 +487,20 @@ export default function ChaiScene() {
           (a.mesh.material as InstanceType<typeof THREE.MeshPhysicalMaterial>).opacity =
             0.42 + 0.24 * (0.5 + 0.5 * Math.sin(t * 0.8 + i * 2.4));
         });
-        poolUniforms.uStir.value.z *= 0.97;
+        drawWaves();
+        { // canopy in the same wind: whole crown leans, each leaf flutters
+          const gust = windAt(t);
+          tree.rotation.z = gust * 0.018;
+          canopyBase.forEach((b, i) => {
+            const flutter = Math.sin(t * 5.2 + b.phase * 3) * (0.14 + Math.abs(gust) * 0.3);
+            q.setFromEuler(e.set(b.e[0] + flutter, b.e[1] + Math.sin(t * 3.1 + b.phase) * 0.2, b.e[2] + gust * 0.25));
+            m.compose(
+              new THREE.Vector3(b.p.x - gust * 0.1 * (b.p.y - POOL_Y) * 0.22, b.p.y + Math.sin(t * 2.2 + b.phase) * 0.025, b.p.z),
+              q, s.set(b.s, b.s, b.s));
+            canopy.setMatrixAt(i, m);
+          });
+          canopy.instanceMatrix.needsUpdate = true;
+        }
         renderer.render(scene, camera);
       };
 
