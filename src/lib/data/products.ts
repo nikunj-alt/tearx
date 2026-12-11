@@ -25,6 +25,7 @@ export const products: Product[] = [
     image: "/products/leaf-pen-stand.jpg",
     impact: "≈ 40 cups of chaipatti per stand",
     inStock: true,
+    stockCount: null,
     featured: true,
     related: ["tea-cup-organiser", "leaf-coaster-set"],
   },
@@ -39,6 +40,7 @@ export const products: Product[] = [
     image: "/products/tea-cup-organiser.jpg",
     impact: "≈ 55 cups of chaipatti per organiser",
     inStock: true,
+    stockCount: null,
     related: ["leaf-pen-stand", "spoon-bookmark"],
   },
   {
@@ -52,6 +54,7 @@ export const products: Product[] = [
     image: "/products/leaf-coaster-set.jpg",
     impact: "≈ 20 cups of chaipatti per set",
     inStock: true,
+    stockCount: null,
     featured: true,
     related: ["spoon-bookmark", "leaf-notebook"],
   },
@@ -66,6 +69,7 @@ export const products: Product[] = [
     image: "/products/spoon-bookmark.jpg",
     impact: "≈ 12 cups of chaipatti per bookmark",
     inStock: true,
+    stockCount: null,
     related: ["leaf-coaster-set", "leaf-notebook"],
   },
   {
@@ -79,6 +83,7 @@ export const products: Product[] = [
     image: "/products/leaf-notebook.jpg",
     impact: "≈ 30 cups of chaipatti per cover",
     inStock: true,
+    stockCount: null,
     related: ["spoon-bookmark", "leaf-coaster-set"],
   },
   {
@@ -92,6 +97,7 @@ export const products: Product[] = [
     image: "/products/wall-leaf-tile.jpg",
     impact: "≈ 15 cups of chaipatti per tile",
     inStock: true,
+    stockCount: null,
     related: ["leaf-coaster-set", "leaf-pen-stand"],
   },
   {
@@ -105,6 +111,7 @@ export const products: Product[] = [
     image: "/products/tea-soil-pots.jpg",
     impact: "≈ 25 cups of chaipatti per pot",
     inStock: true,
+    stockCount: null,
     related: ["wall-leaf-tile", "leaf-coaster-set"],
   },
 ];

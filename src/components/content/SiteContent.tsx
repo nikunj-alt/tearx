@@ -37,3 +37,9 @@ export function ContentEmail({ className }: { className?: string }) {
   const email = useSiteContent().contact_email;
   return <a href={`mailto:${email}`} className={className}>{email}</a>;
 }
+
+/** Editable list, one item per line. */
+export function ContentLines({ k, className }: { k: ContentKey; className?: string }) {
+  const items = useSiteContent()[k].split("\n").map((x) => x.trim()).filter(Boolean);
+  return <ul className={className}>{items.map((x, i) => <li key={i}>{x}</li>)}</ul>;
+}

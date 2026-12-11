@@ -3,6 +3,7 @@ import { supabase, isSupabaseConfigured } from "../supabase";
 import type { Category, Product } from "../types";
 import type { ProductRow } from "../supabase-types";
 import { products as staticProducts } from "../data/products";
+import { effectiveInStock, sanitizeStockCount } from "../store-rules";
 
 const db = supabase as SupabaseClient;
 
@@ -30,6 +31,7 @@ export function resolveProductImage(
 }
 
 export function mapProductRow(row: ProductRow): Product {
+  const stockCount = sanitizeStockCount(row.stock_count);
   return {
     slug: row.slug,
     name: row.name,
@@ -39,7 +41,8 @@ export function mapProductRow(row: ProductRow): Product {
     description: row.description || "",
     image: resolveProductImage(row.image, row.slug),
     impact: row.impact || undefined,
-    inStock: row.in_stock !== false,
+    inStock: effectiveInStock(row.in_stock !== false, stockCount),
+    stockCount,
     featured: row.featured === true,
     related: (Array.isArray(row.related) ? row.related : []).filter(
       (x): x is string => typeof x === "string",
@@ -85,7 +88,13 @@ export async function upsertProduct(
         description: product.description ?? "",
         image: product.image ?? "/assets/aistudio/tearx_logo_4ef86950.webp",
         impact: product.impact ?? "",
-        in_stock: product.inStock ?? true,
+        in_stock:
+          typeof product.stockCount === "number"
+            ? product.stockCount > 0
+            : (product.inStock ?? true),
+        ...(product.stockCount !== undefined
+          ? { stock_count: product.stockCount }
+          : {}),
         featured: product.featured ?? false,
         related: product.related ?? [],
       },
@@ -122,6 +131,16 @@ export async function setProductStock(
     return { success: false, error: "Supabase is not configured." };
   }
   try {
+    if (inStock) {
+      const { data } = await db
+        .from("ecobrew_products")
+        .select("*")
+        .eq("slug", slug)
+        .maybeSingle();
+      if (data && sanitizeStockCount(data.stock_count) === 0) {
+        return { success: false, error: "Stock count is 0 — record units before marking this in stock." };
+      }
+    }
     const { error } = await db
       .from("ecobrew_products")
       .update({ in_stock: inStock })

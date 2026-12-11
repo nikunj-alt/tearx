@@ -1,13 +1,11 @@
-import type { Metadata } from "next";
 import Container from "@/components/layout/Container";
 import { ContentHeading } from "@/components/content/SiteContent";
 import ProcessTimeline from "@/components/process/ProcessTimeline";
 import BrandLogo from "@/components/ui/BrandLogo";
 
-export const metadata: Metadata = {
-  title: "Our Process — TeaRX",
-  description: "How used tea leaves become pen stands, stationery, and decor.",
-};
+import { contentMetadata } from "@/lib/server/seo";
+
+export const generateMetadata = () => contentMetadata("seo_process_title", "seo_process_description");
 
 export default function ProcessPage() {
   return (

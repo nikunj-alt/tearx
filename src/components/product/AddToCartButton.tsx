@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import { useCart } from "@/components/cart/CartProvider";
 import Button from "@/components/ui/Button";
 import { CartIcon } from "@/components/icons";
+import { useSiteContent } from "@/hooks/useSiteContent";
 
 export default function AddToCartButton({ slug, inStock }: { slug: string; inStock: boolean }) {
   const { addItem, openCart, items } = useCart();
+  const c = useSiteContent();
   const [qty, setQty] = useState(1);
   const inCart = items.some((i) => i.slug === slug);
   useEffect(() => {
@@ -42,7 +44,7 @@ export default function AddToCartButton({ slug, inStock }: { slug: string; inSto
         }}
       >
         <CartIcon className="h-5 w-5" />
-        {inStock ? "Add to cart" : "Back soon"}
+        {inStock ? c.product_add_to_cart : c.product_back_soon}
       </Button>
     </div>
   );

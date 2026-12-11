@@ -56,6 +56,7 @@ function getMockDb(): MockDbStore {
         image: p.image || "",
         impact: p.impact || "",
         in_stock: p.inStock,
+        stock_count: p.stockCount,
         featured: p.featured ?? false,
         related: p.related ?? [],
         created_at: new Date().toISOString(),
@@ -370,6 +371,46 @@ class MockSupabaseServerClient {
         (u) => (u as unknown as Record<string, unknown>).supabase_auth_id === uid,
       ) as unknown as Record<string, unknown> | undefined;
       return { data: row?.role === "admin", error: null };
+    }
+    if (fn === "tearx_decrement_stock" || fn === "tearx_restock_stock") {
+      // Mirror of the SQL RPCs (single-threaded, so check-all-then-write is
+      // atomic here too): tracked counts only, in_stock kept in sync.
+      const raw = Array.isArray(args?.p_items) ? args.p_items : [];
+      const wanted = new Map<string, number>();
+      for (const it of raw as Array<Record<string, unknown>>) {
+        const slug = String(it?.slug ?? "");
+        const qty = Number(it?.qty);
+        if (!slug || !Number.isInteger(qty) || qty <= 0) {
+          return { data: null, error: { message: "invalid stock items" } };
+        }
+        wanted.set(slug, (wanted.get(slug) ?? 0) + qty);
+      }
+      const products = getMockDb().products as unknown as Map<string, MockRow>;
+      if (fn === "tearx_decrement_stock") {
+        for (const slug of [...wanted.keys()].sort()) {
+          const row = products.get(slug);
+          const count = typeof row?.stock_count === "number" ? row.stock_count : null;
+          if (!row || row.in_stock === false || (count !== null && count < wanted.get(slug)!)) {
+            return { data: { ok: false, slug, available: count ?? 0 }, error: null };
+          }
+        }
+        for (const [slug, qty] of wanted) {
+          const row = products.get(slug)!;
+          if (typeof row.stock_count === "number") {
+            row.stock_count -= qty;
+            row.in_stock = row.stock_count > 0;
+          }
+        }
+        return { data: { ok: true }, error: null };
+      }
+      for (const [slug, qty] of wanted) {
+        const row = products.get(slug);
+        if (row && typeof row.stock_count === "number") {
+          row.stock_count += qty;
+          row.in_stock = true;
+        }
+      }
+      return { data: null, error: null };
     }
     // Rate-limit RPCs are intentionally unimplemented in mock mode; the
     // caller falls back to its in-memory limiter on error.

@@ -13,12 +13,15 @@ import SettingsModal from "@/components/settings/SettingsModal";
 import QuickSearchModal from "@/components/search/QuickSearchModal";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useAppSettings } from "@/context/AppSettingsContext";
+import { useSiteContent } from "@/hooks/useSiteContent";
+import { NAV_CONTENT_KEYS, type SiteContent } from "@/lib/site-content";
 
 export default function Header() {
   const { openCart } = useCart();
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const { user, signOut, refresh } = useAuth();
   const { settings, updateSetting, openSettings, openSearch } = useAppSettings();
+  const c = useSiteContent();
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -46,7 +49,7 @@ export default function Header() {
               />
               <div className="flex items-center gap-1.5">
                 <span className="font-display text-lg font-bold tracking-tight text-soil">
-                  TeaRX
+                  {c.store_name}
                 </span>
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse ml-0.5" title="Online" />
               </div>
@@ -64,7 +67,7 @@ export default function Header() {
                 <svg className="h-4 w-4 shrink-0 text-tea group-hover:text-leaf-deep transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
-                <span className="truncate">Search products, craft, circular advisory...</span>
+                <span className="truncate">{c.header_search_placeholder}</span>
               </div>
               <kbd className="hidden shrink-0 sm:inline-block rounded-md bg-black/5 px-2 py-0.5 font-mono text-[10px] text-stone group-hover:bg-leaf-deep group-hover:text-white transition-colors">
                 ⌘K
@@ -124,20 +127,20 @@ export default function Header() {
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-center justify-between border-b border-leaf-deep/10 pb-2">
-                    <span className="font-semibold text-leaf-deep">Notifications</span>
+                    <span className="font-semibold text-leaf-deep">{c.header_notifications_title}</span>
                     <span className="flex items-center gap-1.5 text-[10px] text-tea font-bold uppercase tracking-wider">
                       <BrandLogo className="h-5 w-5 ring-1 ring-leaf-deep/20" sizes="20px" />
-                      TeaRX
+                      {c.store_name}
                     </span>
                   </div>
                   <div className="mt-3 space-y-2.5">
                     <div className="rounded-xl bg-white/70 p-2.5 border border-leaf-deep/5">
-                      <p className="font-medium text-soil">New Batch Finished! 🍵</p>
-                      <p className="text-[11px] text-stone mt-0.5">Leaf Pen Stands from 200 chai glasses are ready to ship.</p>
+                      <p className="font-medium text-soil">{c.header_notif_1_title}</p>
+                      <p className="text-[11px] text-stone mt-0.5">{c.header_notif_1_body}</p>
                     </div>
                     <div className="rounded-xl bg-white/70 p-2.5 border border-leaf-deep/5">
-                      <p className="font-medium text-soil">New batch available 🍵</p>
-                      <p className="text-[11px] text-stone mt-0.5">Freshest leaf-composite stock just landed. Shop the range.</p>
+                      <p className="font-medium text-soil">{c.header_notif_2_title}</p>
+                      <p className="text-[11px] text-stone mt-0.5">{c.header_notif_2_body}</p>
                     </div>
                   </div>
                 </div>
@@ -178,7 +181,7 @@ export default function Header() {
                       className="mt-1 flex items-center gap-2 w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-soil hover:bg-white/80 transition-colors"
                     >
                       <span>📦</span>
-                      <span>My Orders</span>
+                      <span>{c.header_my_orders}</span>
                     </Link>
                     <Link
                       href="/admin"
@@ -186,7 +189,7 @@ export default function Header() {
                       className="flex items-center gap-2 w-full rounded-xl px-3 py-2 text-left text-xs font-medium text-stone hover:bg-white/80 transition-colors"
                     >
                       <span>🔒</span>
-                      <span>Admin Portal</span>
+                      <span>{c.header_admin_portal}</span>
                     </Link>
                     <button
                       onClick={handleLogout}
@@ -203,7 +206,7 @@ export default function Header() {
                 onClick={() => setIsAuthOpen(true)}
                 className="shrink-0 whitespace-nowrap rounded-full bg-leaf-deep hover:bg-sprout-dark px-4 py-1.5 text-xs font-semibold text-white shadow-soft transition-all"
               >
-                Sign in
+                {c.header_sign_in}
               </button>
             )}
 
@@ -264,14 +267,18 @@ const NAV_HI: Record<string, string> = {
   "/": "होम", "/products": "बाज़ार", "/guides": "गाइड", "/journal": "जर्नल",
   "/find-us": "हमसे मिलें", "/about": "हमारी कहानी", "/contact": "मदद",
 };
-function navLabel(href: string, label: string, hindi: boolean) {
-  return hindi ? NAV_HI[href] ?? label : label;
+/** Editable English labels; Hindi keeps its built-in labels, so the toggle
+ *  behaves exactly as before (an edited English label shows in English). */
+function navLabel(href: string, label: string, hindi: boolean, c: SiteContent) {
+  const english = c[NAV_CONTENT_KEYS[href]] ?? label;
+  return hindi ? NAV_HI[href] ?? english : english;
 }
 
 function ActiveNavLinks() {
   const pathname = usePathname();
   const { settings } = useAppSettings();
   const hindi = settings.language === "hi";
+  const c = useSiteContent();
   return (
     <>
       {NAV_LINKS.map((link) => {
@@ -287,7 +294,7 @@ function ActiveNavLinks() {
                 : "text-stone hover:text-leaf-deep"
             }`}
           >
-            {navLabel(link.href, link.label, hindi)}
+            {navLabel(link.href, link.label, hindi, c)}
           </Link>
         );
       })}
@@ -299,6 +306,7 @@ function MobileNavLinks({ onNavigate }: { onNavigate: () => void }) {
   const pathname = usePathname();
   const { settings } = useAppSettings();
   const hindi = settings.language === "hi";
+  const c = useSiteContent();
   return (
     <>
       {NAV_LINKS.map((link) => {
@@ -315,7 +323,7 @@ function MobileNavLinks({ onNavigate }: { onNavigate: () => void }) {
                 : "bg-white/50 text-leaf-deep hover:bg-white"
             }`}
           >
-            {navLabel(link.href, link.label, hindi)}
+            {navLabel(link.href, link.label, hindi, c)}
           </Link>
         );
       })}

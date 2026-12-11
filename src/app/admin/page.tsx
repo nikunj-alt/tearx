@@ -15,7 +15,8 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import AccountModal from "@/components/auth/AccountModal";
 import BrandLogo from "@/components/ui/BrandLogo";
 import { categoryLabels } from "@/lib/data/products";
-import { CONTENT_FIELDS, type SiteContent } from "@/lib/site-content";
+import { CONTENT_EDITOR_GROUPS, CONTENT_FIELDS, type SiteContent } from "@/lib/site-content";
+import { MAX_FREE_SHIPPING_THRESHOLD_INR, MAX_LOW_STOCK_THRESHOLD, MAX_SHIPPING_FEE_INR, MAX_STOCK_COUNT, storeRulesFromContent } from "@/lib/store-rules";
 import { formatINR, formatShortDate, ORDER_STATUS_LABELS } from "@/lib/utils";
 import type { Category, ContactMessage, Order, OrderStatus, Product } from "@/lib/types";
 
@@ -245,7 +246,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           {tab === "reviews" && <Reviews d={d} act={act} />}
           {tab === "contacts" && <Contacts d={d} act={act} />}
           {tab === "content" && (d.content
-            ? <ContentEditor content={d.content} act={act} groups={["Home hero", "About", "Process", "Help", "Footer"]} title="Site content" blurb="Edit the live site's words. Blank-safe: anything unset falls back to the shipped text." />
+            ? <ContentEditor content={d.content} act={act} groups={[...CONTENT_EDITOR_GROUPS]} title="Site content" blurb="Edit the live site's words — every public page, legal text and SEO titles. Pick a section or search. Blank-safe: anything unset falls back to the shipped text." />
             : <ContentUnavailable title="Site content" retry={reload} refreshing={refreshing} />)}
           {tab === "settings" && (d.content
             ? <Settings d={d} act={act} />
@@ -297,6 +298,8 @@ function Overview({ d, go, onAddProduct, onManageOrder }: { d: Data; go: (t: Tab
   const top = [...units].sort((a, b) => b[1].qty - a[1].qty).slice(0, 5);
   const nameOf = (slug: string) => d.products.find((p) => p.slug === slug)?.name ?? slug;
   const out = d.products.filter((p) => !p.inStock);
+  const lowAt = d.content ? storeRulesFromContent(d.content).lowStockThreshold : 5;
+  const low = d.products.filter((p) => p.inStock && p.stockCount !== null && p.stockCount > 0 && p.stockCount <= lowAt);
   const avgRating = d.reviews.length ? (d.reviews.reduce((s, r) => s + r.rating, 0) / d.reviews.length).toFixed(1) : "—";
   // Last 14 days revenue, hand-drawn SVG.
   const series = Array.from({ length: 14 }, (_, i) => {
@@ -344,8 +347,9 @@ function Overview({ d, go, onAddProduct, onManageOrder }: { d: Data; go: (t: Tab
         <Bars rows={["cod", "card"].map((m) => { const list = live.filter((o) => payOf(o) === m);
           return { label: m === "cod" ? "Cash on Delivery" : "Card", value: revenue(list), note: `${list.length} · ${formatINR(revenue(list))}` }; })} />
         <h2 className="mb-3 mt-6 font-sans font-bold text-[var(--a-text)]">Stock alerts</h2>
-        {out.length ? out.map((p) => <p key={p.slug} className="text-sm text-[#DC2626]">● {p.name} — out of stock</p>)
-          : <p className="text-sm text-[var(--a-muted)]">Everything is in stock. (Stock is in/out only — no unit counts in the database.)</p>}</div>
+        {out.map((p) => <p key={p.slug} className="text-sm text-[#DC2626]">● {p.name} — out of stock{p.stockCount !== null ? ` (${p.stockCount} units)` : ""}</p>)}
+        {low.map((p) => <p key={p.slug} className="text-sm text-[#A16207]">● {p.name} — low stock ({p.stockCount} left, alert at {lowAt})</p>)}
+        {!out.length && !low.length && <p className="text-sm text-[var(--a-muted)]">Everything is in stock. Products with no unit count are untracked and never alert.</p>}</div>
       <div className={card}><h2 className="mb-4 font-sans font-bold text-[var(--a-text)]">Top products</h2>
         {top.length ? <Bars rows={top.map(([slug, u]) => ({ label: nameOf(slug), value: u.qty, note: `${u.qty} sold · ${formatINR(u.amount)}` }))} />
           : <p className="text-sm text-[var(--a-muted)]">No sales in this range yet.</p>}</div>
@@ -476,7 +480,7 @@ function Orders({ d, act, q, setQ, status, setStatus, open, setOpen }: {
   </>;
 }
 
-const EMPTY = { slug: "", name: "", category: "decor" as Category, price: "", shortDescription: "", description: "", image: "", impact: "", inStock: true, featured: false, related: "" };
+const EMPTY = { slug: "", name: "", category: "decor" as Category, price: "", shortDescription: "", description: "", image: "", impact: "", inStock: true, stockCount: "", featured: false, related: "" };
 
 function Products({ d, act, notify, startNew, onStartNewConsumed }: {
   d: Data; act: Act; notify: (m: string) => void; startNew: boolean; onStartNewConsumed: () => void;
@@ -500,11 +504,14 @@ function Products({ d, act, notify, startNew, onStartNewConsumed }: {
   const set = (k: keyof typeof EMPTY, v: string | boolean) => setForm((f) => f && { ...f, [k]: v });
   const edit = (p?: Product) => { setEditing(p?.slug ?? ""); setForm(p ? {
     slug: p.slug, name: p.name, category: p.category, price: String(p.price), shortDescription: p.shortDescription ?? "",
-    description: p.description ?? "", image: p.image ?? "", impact: p.impact ?? "", inStock: p.inStock,
+    description: p.description ?? "", image: p.image ?? "", impact: p.impact ?? "", inStock: p.inStock, stockCount: p.stockCount === null ? "" : String(p.stockCount),
     featured: Boolean(p.featured), related: (p.related ?? []).join(", ") } : { ...EMPTY }); setFormNonce((n) => n + 1); };
   const slug = form?.slug.trim().toLowerCase() ?? "";
   const slugValid = SLUG_RE.test(slug);
   const duplicate = Boolean(form && !editing && slug && d.products.some((p) => p.slug === slug));
+  const tracked = Boolean(form && form.stockCount.trim() !== "");
+  const stockValid = !tracked || (/^\d+$/.test(form!.stockCount.trim()) && Number(form!.stockCount) <= MAX_STOCK_COUNT);
+  const lowAt = d.content ? storeRulesFromContent(d.content).lowStockThreshold : 5;
   const upload = async (inputEl: HTMLInputElement) => {
     const file = inputEl.files?.[0];
     if (!file || !form || !slugValid) { inputEl.value = ""; return; }
@@ -527,6 +534,8 @@ function Products({ d, act, notify, startNew, onStartNewConsumed }: {
     try {
       const ok = await act(() => post("/api/admin", { action: "product:upsert", ...(editing ? {} : { create: true }), product: {
         ...form, slug, price: Number(form.price),
+        // Empty = untracked (null); a count is the source of truth on save.
+        stockCount: form.stockCount.trim() === "" ? null : Number(form.stockCount),
         related: [...new Set(form.related.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean))] } }), "Product saved.");
       if (ok) setForm(null);
     } finally { setBusy(false); }
@@ -548,6 +557,9 @@ function Products({ d, act, notify, startNew, onStartNewConsumed }: {
         <label className="text-xs text-[var(--a-muted)]">Category<select className={`${input} mt-1`} value={form.category} onChange={(e) => set("category", e.target.value)}>
           {(Object.keys(categoryLabels) as Category[]).map((c) => <option key={c} value={c}>{categoryLabels[c]}</option>)}</select></label>
         <label className="text-xs text-[var(--a-muted)]">Price (₹)<input type="number" min="1" className={`${input} mt-1`} value={form.price} onChange={(e) => set("price", e.target.value)} /></label>
+        <label className="text-xs text-[var(--a-muted)]">Stock count (empty = untracked)<input type="number" min="0" max={MAX_STOCK_COUNT} step="1" className={`${input} mt-1`} value={form.stockCount} onChange={(e) => set("stockCount", e.target.value)} placeholder="Untracked" />
+          {!stockValid && <span className="mt-1 block text-[#DC2626]">Whole units, 0–{MAX_STOCK_COUNT}, or empty.</span>}
+          {tracked && stockValid && <span className="mt-1 block">Tracked: checkout enforces this count and saving sets stock from it (0 = out). To pause without losing units, use Mark out on the card.</span>}</label>
         <label className="text-xs text-[var(--a-muted)]">Impact line<input className={`${input} mt-1`} value={form.impact} onChange={(e) => set("impact", e.target.value)} /></label>
         <label className="text-xs text-[var(--a-muted)]">Related slugs (comma separated)<input className={`${input} mt-1`} value={form.related} onChange={(e) => set("related", e.target.value)} /></label>
         <label className="text-xs text-[var(--a-muted)] sm:col-span-2">Image path / uploaded URL<input className={`${input} mt-1`} value={form.image} onChange={(e) => set("image", e.target.value)} placeholder="/products/…" /></label>
@@ -562,18 +574,19 @@ function Products({ d, act, notify, startNew, onStartNewConsumed }: {
         <label className="text-xs text-[var(--a-muted)] sm:col-span-2 lg:col-span-3">Description<textarea rows={4} className={`${input} mt-1`} value={form.description} onChange={(e) => set("description", e.target.value)} /></label>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-5 text-sm">
-        <label className="flex gap-2"><input type="checkbox" checked={form.inStock} onChange={(e) => set("inStock", e.target.checked)} /> In stock</label>
+        <label className="flex gap-2"><input type="checkbox" disabled={tracked} checked={tracked ? Number(form.stockCount) > 0 : form.inStock} onChange={(e) => set("inStock", e.target.checked)} /> In stock{tracked ? " (from count)" : ""}</label>
         <label className="flex gap-2"><input type="checkbox" checked={form.featured} onChange={(e) => set("featured", e.target.checked)} /> Featured</label>
         <span className="ml-auto flex gap-2"><button type="button" className={ghost} onClick={() => setForm(null)}>Cancel</button>
-        <button type="submit" className={gold} disabled={busy || uploading || duplicate}>{busy ? "Saving…" : "Save product"}</button></span>
+        <button type="submit" className={gold} disabled={busy || uploading || duplicate || !stockValid}>{busy ? "Saving…" : "Save product"}</button></span>
       </div></form>}
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{list.map((p) => (
       <div key={p.slug} className={`${card} overflow-hidden !p-0`}>
         <div className="relative h-40 bg-[var(--a-soft)]">{p.image && <Image src={p.image} alt={p.name} fill className="object-cover" sizes="400px" />}
-          <span className={`absolute left-3 top-3 rounded-full px-3 py-1 text-[10px] font-black ${p.inStock ? "bg-emerald-400 text-white" : "bg-red-400 text-red-950"}`}>{p.inStock ? "IN STOCK" : "OUT"}</span></div>
+          <span className={`absolute left-3 top-3 rounded-full px-3 py-1 text-[10px] font-black ${p.inStock ? "bg-emerald-400 text-white" : "bg-red-400 text-red-950"}`}>{p.inStock ? (p.stockCount !== null && p.stockCount <= lowAt ? `LOW · ${p.stockCount}` : "IN STOCK") : "OUT"}</span></div>
         <div className="p-4"><div className="flex items-start justify-between gap-2">
           <div><p className="font-sans font-bold text-[var(--a-text)]">{p.name}</p>
-          <p className="text-xs text-[var(--a-muted)]">{categoryLabels[p.category] ?? p.category} · {p.slug}{p.featured ? " · ★ featured" : ""}</p></div>
+          <p className="text-xs text-[var(--a-muted)]">{categoryLabels[p.category] ?? p.category} · {p.slug}{p.featured ? " · ★ featured" : ""}</p>
+          <p className="text-xs text-[var(--a-muted)]">{p.stockCount === null ? "Stock untracked" : `${p.stockCount} units${p.inStock && p.stockCount <= lowAt ? ` · low (alert at ${lowAt})` : ""}${!p.inStock && p.stockCount > 0 ? " · paused" : ""}`}</p></div>
           <p className="font-sans text-xl font-black text-[var(--a-accent)]">{formatINR(p.price)}</p></div>
           <div className="mt-4 flex flex-wrap gap-2">
             <button className={ghost} onClick={() => edit(p)}>Edit</button>
@@ -661,6 +674,8 @@ function ContentEditor({ content, act, groups, title, blurb }: {
   const [baseline, setBaseline] = useState<SiteContent>(content);
   const [busy, setBusy] = useState(false);
   const fields = CONTENT_FIELDS.filter((f) => groups.includes(f.group));
+  const [group, setGroup] = useState("all");
+  const [q, setQ] = useState("");
   // Mirror the server: short fields trim + collapse whitespace; long fields
   // trim only, keeping their line breaks.
   const norm = (f: (typeof fields)[number], value: string) =>
@@ -676,49 +691,118 @@ function ContentEditor({ content, act, groups, title, blurb }: {
     setBusy(true);
     try {
       const ok = await act(() => post("/api/admin/panel", { action: "content:save", values: saved }),
-        "Live on the site (public pages refresh within ~30s).");
+        "Live on the site (pages within ~30s; search titles within about a minute).");
       if (ok) { setV((m) => ({ ...m, ...saved })); setBaseline((m) => ({ ...m, ...saved })); }
     } finally { setBusy(false); }
   };
   return <>
     <div className="flex flex-wrap items-start justify-between gap-3"><H title={title} blurb={blurb} />
       <button className={gold} disabled={!dirty.length || busy} onClick={save}>{busy ? "Publishing…" : dirty.length ? `Publish ${dirty.length} change${dirty.length > 1 ? "s" : ""}` : "No changes"}</button></div>
-    {groups.map((g) => (
+    {groups.length > 1 && <div className="mb-4 flex flex-wrap items-end gap-3">
+      <label className="text-xs font-semibold text-[var(--a-muted)]">Section
+        <select className={`${input} mt-1.5 w-56 font-normal`} value={group} onChange={(e) => setGroup(e.target.value)}>
+          <option value="all">All sections ({fields.length} fields)</option>
+          {groups.map((g) => <option key={g} value={g}>{g}{dirty.some((f) => f.group === g) ? " • unsaved" : ""}</option>)}
+        </select></label>
+      <label className="min-w-56 flex-1 text-xs font-semibold text-[var(--a-muted)]">Search fields
+        <input className={`${input} mt-1.5 font-normal`} placeholder="Search labels or current text — e.g. chai, SEO, step 3…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      {(q || group !== "all") && <button className={ghost} onClick={() => { setQ(""); setGroup("all"); }}>Clear</button>}
+    </div>}
+    {(() => {
+      const needle = q.trim().toLowerCase();
+      const shown = fields.filter((f) => (group === "all" || f.group === group)
+        && (!needle || `${f.group} ${f.label} ${f.key} ${baseline[f.key]}`.toLowerCase().includes(needle)));
+      if (!shown.length) return <p className="text-sm text-[var(--a-muted)]">No fields match{dirty.length ? ` — your ${dirty.length} unsaved change${dirty.length > 1 ? "s are" : " is"} still kept, clear the filter to see ${dirty.length > 1 ? "them" : "it"}` : ""}.</p>;
+      return groups.filter((g) => shown.some((f) => f.group === g)).map((g) => (
       <div key={g} className={`${card} mb-4`}>
         <h2 className="mb-4 font-sans text-lg font-bold text-[var(--a-accent)]">{g}</h2>
-        <div className="grid gap-4 md:grid-cols-2">{fields.filter((f) => f.group === g).map((f) => (
+        <div className="grid gap-4 md:grid-cols-2">{shown.filter((f) => f.group === g).map((f) => (
           <label key={f.key} className={`text-xs font-semibold text-[var(--a-muted)] ${f.long ? "md:col-span-2" : ""}`}>{f.label}
             {f.long
-              ? <textarea rows={f.key === "about_body" ? 8 : 3} className={`${input} mt-1.5 font-normal`} value={v[f.key]} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
+              ? <textarea rows={f.key === "about_body" ? 8 : /_body$|_items$/.test(f.key) ? 6 : 3} className={`${input} mt-1.5 font-normal`} value={v[f.key]} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />
               : <input className={`${input} mt-1.5 font-normal`} value={v[f.key]} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} />}
           </label>))}</div>
-      </div>))}
+      </div>));
+    })()}
   </>;
 }
 
 function Settings({ d, act }: { d: Data; act: Act }) {
-  const cod = d.content!.cod_enabled === "true";
-  const [busy, setBusy] = useState(false);
-  const toggleCod = async () => {
-    setBusy(true);
-    try {
-      await act(() => post("/api/admin/panel", { action: "content:save", values: { cod_enabled: cod ? "false" : "true" } }),
-        `COD turned ${cod ? "off" : "on"}.`);
-    } finally { setBusy(false); }
+  const content = d.content!;
+  const rules = storeRulesFromContent(content);
+  const [busy, setBusy] = useState("");
+  const saveRule = async (key: string, value: string, done: string) => {
+    setBusy(key);
+    try { return await act(() => post("/api/admin/panel", { action: "content:save", values: { [key]: value } }), done); }
+    finally { setBusy(""); }
   };
+  const toggles = [
+    { key: "cod_enabled", name: "Cash on Delivery", on: rules.codEnabled, note: "enforced in checkout UI and on the server" },
+    { key: "card_enabled", name: "Card payments", on: rules.cardEnabled, note: "enforced in checkout UI and on the server" },
+  ];
   return <>
-    <div className={`${card} mb-4 flex flex-wrap items-center gap-4 border-[var(--a-border)]`}>
-      <div><h2 className="font-sans text-lg font-bold text-[var(--a-text)]">Cash on Delivery</h2>
-        <p className="text-sm text-[var(--a-muted)]">Currently <b className={cod ? "text-[#176B52]" : "text-[#DC2626]"}>{cod ? "ON" : "OFF"}</b> — enforced in checkout UI and on the server.</p></div>
-      <button className={`${gold} ml-auto`} disabled={busy} onClick={toggleCod}>
-        {busy ? "Saving…" : `Turn ${cod ? "off" : "on"}`}</button>
+    <H title="Store rules" blurb="Payment methods, shipping and stock alerts. Every rule is validated and enforced on the server, not just hidden in the UI." />
+    {!rules.codEnabled && !rules.cardEnabled && <p role="alert" className="mb-4 rounded-xl border border-[#A16207]/40 bg-[#A16207]/10 px-4 py-3 text-sm">
+      Both payment methods are off — checkout is closed and the server rejects new orders until you turn one back on.</p>}
+    <div className="mb-4 grid gap-4 lg:grid-cols-2">{toggles.map((t) => (
+      <div key={t.key} className={`${card} flex flex-wrap items-center gap-4`}>
+        <div><h2 className="font-sans text-lg font-bold text-[var(--a-text)]">{t.name}</h2>
+          <p className="text-sm text-[var(--a-muted)]">Currently <b className={t.on ? "text-[#176B52]" : "text-[#DC2626]"}>{t.on ? "ON" : "OFF"}</b> — {t.note}.</p></div>
+        <button className={`${gold} ml-auto`} disabled={Boolean(busy)}
+          onClick={() => saveRule(t.key, t.on ? "false" : "true", `${t.name} turned ${t.on ? "off" : "on"}.`)}>
+          {busy === t.key ? "Saving…" : `Turn ${t.on ? "off" : "on"}`}</button>
+      </div>))}
     </div>
-    <ContentEditor content={d.content!} act={act} groups={["Settings"]} title="Store settings"
-      blurb="Store name, contact email and Instagram feed the footer, hero and help page. Page titles/SEO and product data stay in code/catalogue." />
+    <RuleNumbers content={content} busy={busy} save={async (values) => {
+      setBusy("numbers");
+      try { return await act(() => post("/api/admin/panel", { action: "content:save", values }), "Shipping and stock rules saved."); }
+      finally { setBusy(""); }
+    }} />
+    <ContentEditor content={content} act={act} groups={["Settings"]} title="Store settings"
+      blurb="Store name, contact email and Instagram feed the header, footer, hero, help and contact pages. Page words and SEO live in Site Content." />
     <div className={card}><h2 className="font-sans font-bold text-[var(--a-text)]">Honest limits</h2>
       <p className="mt-2 text-sm leading-relaxed text-[var(--a-muted)]">
-        Still in code (ask Muse to change): navigation, home sections below the hero, stats, the 7 process steps,
-        guides/journal, legal pages, SEO titles, shipping rules, and the card-payment flow.
-        Stock is in/out only. Contact replies are stored, not emailed.</p></div>
+        Editable now: navigation, all home sections and stats, the 7 process steps, guides (3 fixed cards),
+        journal (4 fixed entries), legal/cookie text, reviews headings, 404, checkout heading, footer and SEO
+        titles/descriptions (search titles refresh within about a minute). Still in code (ask Muse to change):
+        links and page layout, images, product categories themselves, auth/cart/account and form-error wording,
+        weather labels, the Hindi nav labels (Hindi still overrides your English nav), and the payment flow itself.
+        Stock counts are optional per product — empty means untracked. Contact replies are stored, not emailed.</p></div>
   </>;
+}
+
+const RULE_NUMBERS = [
+  { key: "shipping_fee_inr", label: "Shipping fee (₹)", max: MAX_SHIPPING_FEE_INR, hint: "0 = free shipping (the current shipped setting). Whole rupees." },
+  { key: "free_shipping_threshold_inr", label: "Free shipping from (₹)", max: MAX_FREE_SHIPPING_THRESHOLD_INR, hint: "0 = no threshold, so a set fee always applies. Otherwise orders at or above this ship free." },
+  { key: "low_stock_threshold", label: "Low-stock alert at (units)", max: MAX_LOW_STOCK_THRESHOLD, hint: "Tracked products at or below this show LOW in Products and Overview. 0 turns low alerts off." },
+] as const;
+
+function RuleNumbers({ content, busy, save }: {
+  content: SiteContent; busy: string; save: (values: Record<string, string>) => Promise<boolean>;
+}) {
+  const from = (c: SiteContent) => Object.fromEntries(RULE_NUMBERS.map((r) => [r.key, c[r.key]])) as Record<string, string>;
+  const [v, setV] = useState(() => from(content));
+  const [baseline, setBaseline] = useState(() => from(content));
+  const dirty = RULE_NUMBERS.filter((r) => v[r.key].trim() !== baseline[r.key].trim());
+  const [seen, setSeen] = useState(content);
+  if (content !== seen) { setSeen(content); if (!dirty.length) { setV(from(content)); setBaseline(from(content)); } }
+  const invalid = RULE_NUMBERS.filter((r) => !/^\d+$/.test(v[r.key].trim()) || Number(v[r.key]) > r.max);
+  const publish = async () => {
+    const values = Object.fromEntries(dirty.map((r) => [r.key, String(Number(v[r.key]))]));
+    if (await save(values)) { setV((m) => ({ ...m, ...values })); setBaseline((m) => ({ ...m, ...values })); }
+  };
+  return <div className={`${card} mb-4`}>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <h2 className="font-sans text-lg font-bold text-[var(--a-text)]">Shipping &amp; stock alerts</h2>
+      <button className={gold} disabled={!dirty.length || Boolean(invalid.length) || Boolean(busy)} onClick={publish}>
+        {busy === "numbers" ? "Saving…" : dirty.length ? "Save rules" : "No changes"}</button>
+    </div>
+    <div className="mt-4 grid gap-4 md:grid-cols-3">{RULE_NUMBERS.map((r) => (
+      <label key={r.key} className="text-xs font-semibold text-[var(--a-muted)]">{r.label}
+        <input type="number" min="0" max={r.max} step="1" className={`${input} mt-1.5 font-normal`} value={v[r.key]}
+          onChange={(e) => setV({ ...v, [r.key]: e.target.value })} />
+        <span className="mt-1 block font-normal">{invalid.includes(r) ? <span className="text-[#DC2626]">Whole number, 0–{r.max}.</span> : r.hint}</span>
+      </label>))}
+    </div>
+  </div>;
 }

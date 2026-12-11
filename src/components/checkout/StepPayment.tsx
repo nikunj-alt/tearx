@@ -4,6 +4,7 @@ import Input from "@/components/ui/Input";
 import { ShieldIcon } from "@/components/icons";
 import type { PaymentMethod } from "@/lib/types";
 import { useSiteContent } from "@/hooks/useSiteContent";
+import { availablePaymentMethods, storeRulesFromContent } from "@/lib/store-rules";
 
 export default function StepPayment({
   paymentMethod,
@@ -15,7 +16,7 @@ export default function StepPayment({
   errors,
   onChange,
 }: {
-  paymentMethod: PaymentMethod;
+  paymentMethod: PaymentMethod | null;
   onPaymentMethodChange: (method: PaymentMethod) => void;
   cardName: string;
   cardNumber: string;
@@ -24,7 +25,7 @@ export default function StepPayment({
   errors: { cardName?: string; cardNumber?: string; expiry?: string; cvv?: string };
   onChange: (field: string, value: string) => void;
 }) {
-  const codEnabled = useSiteContent().cod_enabled === "true";
+  const available = availablePaymentMethods(storeRulesFromContent(useSiteContent()));
   return (
     <div>
       <div className="mb-5 flex items-start gap-3 rounded-xl border border-sprout/30 bg-sprout/8 p-4">
@@ -41,7 +42,7 @@ export default function StepPayment({
         {([
           { value: "cod" as const, title: "Cash on Delivery (COD)", body: "Pay in cash or UPI when your order arrives. No card needed." },
           { value: "card" as const, title: "Card", body: "Pay now by debit or credit card." },
-        ]).filter((o) => codEnabled || o.value !== "cod").map((option) => (
+        ]).filter((o) => available.includes(o.value)).map((option) => (
           <button
             key={option.value}
             type="button"
@@ -56,7 +57,11 @@ export default function StepPayment({
         ))}
       </div>
 
-      {paymentMethod === "cod" ? (
+      {paymentMethod === null ? (
+        <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">
+          Checkout is currently unavailable — no payment method is enabled. Please try again later.
+        </p>
+      ) : paymentMethod === "cod" ? (
         <p className="rounded-xl bg-kraft px-4 py-3 text-sm text-leaf-deep">
           You will pay the order total on delivery. Please keep the amount ready.
         </p>

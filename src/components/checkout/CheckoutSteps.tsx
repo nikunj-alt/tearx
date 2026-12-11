@@ -17,6 +17,7 @@ import StepPayment from "./StepPayment";
 import StepReview from "./StepReview";
 import AccountModal from "@/components/auth/AccountModal";
 import { useSiteContent } from "@/hooks/useSiteContent";
+import { orderTotals, resolvePaymentMethod, storeRulesFromContent } from "@/lib/store-rules";
 
 const STEPS = ["Shipping", "Payment", "Review"];
 
@@ -46,8 +47,10 @@ export default function CheckoutSteps() {
   const [customerErrors, setCustomerErrors] = useState<Partial<Record<keyof CustomerDetails, string>>>({});
 
   const [chosenMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
-  const codEnabled = useSiteContent().cod_enabled === "true";
-  const paymentMethod: PaymentMethod = codEnabled ? chosenMethod : "card";
+  // Same pure rules the server enforces; null = both methods off.
+  const rules = storeRulesFromContent(useSiteContent());
+  const paymentMethod = resolvePaymentMethod(chosenMethod, rules);
+  const totals = orderTotals(subtotal, rules);
   const [card, setCard] = useState({ cardName: "", cardNumber: "", expiry: "", cvv: "" });
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
 
@@ -147,6 +150,10 @@ export default function CheckoutSteps() {
   };
 
   const validatePayment = (): boolean => {
+    if (paymentMethod === null) {
+      setError("Checkout is currently unavailable — no payment method is enabled.");
+      return false;
+    }
     if (paymentMethod === "cod") { setCardErrors({}); return true; }
     const e: Record<string, string> = {};
     if (!card.cardName.trim()) e.cardName = "Enter the name on the card.";
@@ -191,7 +198,11 @@ export default function CheckoutSteps() {
     setError("");
     try {
       if (!items.length) throw new Error("Your cart is empty.");
-      const orderDraft = buildOrderFromCart(items, customer, subtotal, paymentMethod);
+      if (paymentMethod === null) throw new Error("Checkout is currently unavailable — no payment method is enabled.");
+      const orderDraft = buildOrderFromCart(items, customer, totals.total, paymentMethod, {
+        merchandiseSubtotal: totals.merchandiseSubtotal,
+        shippingFee: totals.shippingFee,
+      });
       const order = await placeOrder(orderDraft);
       window.sessionStorage.setItem("tearx-last-order", JSON.stringify(order));
       clear();
@@ -256,11 +267,20 @@ export default function CheckoutSteps() {
           </ul>
         )}
         <div className="mt-4 space-y-1 border-t border-leaf-deep/10 pt-3 text-sm">
-          <p className="flex justify-between"><span className="text-moss">Subtotal</span><span>{formatINR(subtotal)}</span></p>
-          <p className="flex justify-between"><span className="text-moss">Shipping & taxes</span><span>Free / included</span></p>
-          <p className="flex justify-between font-semibold text-leaf-deep"><span>Total</span><span>{formatINR(subtotal)}</span></p>
+          <p className="flex justify-between"><span className="text-moss">Subtotal</span><span>{formatINR(totals.merchandiseSubtotal)}</span></p>
+          <p className="flex justify-between"><span className="text-moss">Shipping</span><span>{totals.shippingFee > 0 ? formatINR(totals.shippingFee) : "Free"}</span></p>
+          {totals.shippingFee > 0 && rules.freeShippingThresholdInr > totals.merchandiseSubtotal && (
+            <p className="text-xs text-moss">Add {formatINR(rules.freeShippingThresholdInr - totals.merchandiseSubtotal)} more for free shipping.</p>
+          )}
+          <p className="flex justify-between font-semibold text-leaf-deep"><span>Total (taxes included)</span><span>{formatINR(totals.total)}</span></p>
         </div>
       </div>
+
+      {paymentMethod === null && (
+        <p className="mb-8 rounded-biophilic bg-red-50 px-6 py-4 text-sm text-red-600 ring-1 ring-red-200">
+          Checkout is currently unavailable — no payment method is enabled right now. Your cart is saved; please try again later.
+        </p>
+      )}
 
       {/* Step indicator */}
       <ol className="mb-8 flex items-center">
@@ -323,7 +343,7 @@ export default function CheckoutSteps() {
             onChange={setCardField}
           />
         )}
-        {step === 2 && <StepReview items={items} subtotal={subtotal} customer={customer} paymentMethod={paymentMethod} />}
+        {step === 2 && paymentMethod !== null && <StepReview items={items} subtotal={totals.merchandiseSubtotal} shippingFee={totals.shippingFee} customer={customer} paymentMethod={paymentMethod} />}
 
         {error && (
           <p className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>
@@ -337,11 +357,11 @@ export default function CheckoutSteps() {
           )}
           {step < STEPS.length - 1 ? (
             <span className="flex flex-col items-end gap-1">
-              <Button onClick={next} disabled={!user}>Continue</Button>
+              <Button onClick={next} disabled={!user || paymentMethod === null}>Continue</Button>
               {!user && <span className="text-xs text-moss">Sign in above to continue — guest checkout is not available.</span>}
             </span>
           ) : (
-            <Button onClick={handlePlaceOrder} disabled={placing || !user}>
+            <Button onClick={handlePlaceOrder} disabled={placing || !user || paymentMethod === null}>
               {placing ? "Placing order…" : "Place order"}
             </Button>
           )}

@@ -9,8 +9,7 @@ import SectionHeading from "@/components/ui/SectionHeading";
 import Reveal from "@/components/ui/Reveal";
 import { CardStack, CardStackItem } from "@/components/ui/card-stack";
 import ProductCard from "@/components/product/ProductCard";
-import { processSteps } from "@/lib/data/process";
-import { HOME_STATS } from "@/lib/constants";
+import { processStepsFrom } from "@/lib/site-content";
 import { useProductCatalog } from "@/components/product/ProductCatalogProvider";
 import InTransitBand from "@/components/home/InTransitBand";
 import ReviewsSection from "@/components/reviews/ReviewsSection";
@@ -113,7 +112,7 @@ export default function Home() {
                   {c.hero_title_accent}
                 </span>
                 <span className="font-display text-xl sm:text-2xl font-light text-white/90 tracking-wide">
-                  with <strong className="font-bold text-emerald-400">{c.store_name}</strong>
+                  {c.hero_with_label} <strong className="font-bold text-emerald-400">{c.store_name}</strong>
                 </span>
               </div>
             </div>
@@ -149,7 +148,7 @@ export default function Home() {
                   <svg className="h-4 w-4 text-emerald-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                   </svg>
-                  <span>Search products, craft, circular advisory...</span>
+                  <span>{c.header_search_placeholder}</span>
                 </div>
                 <kbd className="rounded-md bg-white/20 px-2 py-0.5 font-mono text-[11px] text-white group-hover:bg-emerald-500 transition-colors">
                   ⌘K
@@ -182,7 +181,7 @@ export default function Home() {
                       />
                       <div>
                         <p className="font-display text-base font-bold text-soil">{heroProduct?.name}</p>
-                        <p className="text-xs text-moss font-medium">Reclaimed from ~40 chai glasses</p>
+                        <p className="text-xs text-moss font-medium">{c.hero_product_note}</p>
                       </div>
                     </div>
                     <span className="font-display text-lg font-bold text-leaf-deep">
@@ -199,8 +198,8 @@ export default function Home() {
                 <WireframeGlobe className="h-full w-full" />
               </div>
               <div className="pr-2 text-left">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-tea">Circular Life</p>
-                <p className="font-display text-xs font-semibold text-leaf-deep">Zero Waste Flow</p>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-tea">{c.hero_badge_tag}</p>
+                <p className="font-display text-xs font-semibold text-leaf-deep">{c.hero_badge_title}</p>
               </div>
             </div>
           </div>
@@ -208,7 +207,7 @@ export default function Home() {
 
         {/* Ambient Bottom Scroll indicator */}
         <div className="relative z-10 text-center text-white/50 text-xs flex flex-col items-center gap-1 pt-6">
-          <span>Explore Circular Modules</span>
+          <span>{c.hero_scroll_label}</span>
           <span className="animate-bounce">↓</span>
         </div>
       </section>
@@ -216,7 +215,7 @@ export default function Home() {
       {/* Stats Bar */}
       <section className="border-y border-leaf-deep/15 bg-white/70 backdrop-blur-md">
         <Container className="grid grid-cols-2 gap-6 py-8 sm:gap-8 sm:py-10 lg:grid-cols-4">
-          {HOME_STATS.map((stat) => (
+          {([1, 2, 3, 4] as const).map((n) => ({ value: c[`home_stat_${n}_value`], label: c[`home_stat_${n}_label`] })).map((stat) => (
             <div key={stat.label} className="text-center lg:text-left">
               <p className="font-display text-3xl sm:text-4xl font-bold text-leaf-deep">{stat.value}</p>
               <p className="mt-1 text-xs sm:text-sm text-moss font-medium">{stat.label}</p>
@@ -231,13 +230,13 @@ export default function Home() {
           <Reveal>
             <div className="text-center max-w-2xl mx-auto mb-14">
               <span className="inline-block text-xs font-bold uppercase tracking-[0.25em] text-tea mb-2">
-                PRODUCTS & CRAFT
+                {c.home_bento_tag}
               </span>
               <h2 className="font-display text-3xl sm:text-5xl font-bold text-soil">
-                Everything you need
+                {c.home_bento_title}
               </h2>
               <p className="mt-3 text-sm sm:text-base text-moss">
-                From chai cup to craft — explore every circular tool in one integrated place.
+                {c.home_bento_subtitle}
               </p>
             </div>
           </Reveal>
@@ -249,9 +248,9 @@ export default function Home() {
             <div className="md:col-span-2 lg:col-span-2 rounded-3xl glass-strong border border-white/50 overflow-hidden p-6 sm:p-8 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
               <div className="flex items-center justify-between pb-4">
                 <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800 border border-emerald-200">
-                  Top Artisan Choice
+                  {c.home_spotlight_badge}
                 </span>
-                <span className="text-xs font-medium text-stone">40 cups diverted</span>
+                <span className="text-xs font-medium text-stone">{c.home_spotlight_meta}</span>
               </div>
 
               <div className="relative aspect-[16/10] w-full my-4 overflow-hidden rounded-2xl bg-kraft">
@@ -264,9 +263,9 @@ export default function Home() {
               </div>
 
               <div className="pt-2">
-                <h3 className="font-display text-2xl font-bold text-leaf-deep">Leaf Pen Stand</h3>
+                <h3 className="font-display text-2xl font-bold text-leaf-deep">{c.home_spotlight_title}</h3>
                 <p className="mt-1 text-xs sm:text-sm text-moss leading-relaxed">
-                  Dual-tier desk stand pressed from 40 glasses of spent chai leaves. Naturally textured, bonded with plant resins and sealed with organic beeswax.
+                  {c.home_spotlight_body}
                 </p>
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-leaf-deep/10 pt-4">
                   <span className="font-display text-xl font-bold text-soil">₹{priceOf("leaf-pen-stand")}</span>
@@ -278,13 +277,13 @@ export default function Home() {
                       }}
                       className="rounded-xl bg-leaf-deep px-4 py-2 text-xs font-semibold text-white hover:bg-sprout-dark transition-colors"
                     >
-                      Quick Add +
+                      {c.home_quick_add}
                     </button>
                     <Link
                       href="/products/leaf-pen-stand"
                       className="rounded-xl border border-leaf-deep/20 px-3 py-2 text-xs font-semibold text-leaf-deep hover:bg-white transition-colors"
                     >
-                      Details &rarr;
+                      {c.home_details_label}
                     </Link>
                   </div>
                 </div>
@@ -386,8 +385,8 @@ export default function Home() {
                       </div>
                       <p className="text-[11px] text-stone mt-1">
                         {weather.daily[activeWeatherDay].rainMm > 10
-                          ? "High moisture: indoor heat press recommended for optimal leaf bonding."
-                          : "Low moisture: perfect natural solar-curing window for sun-drying chai batches."}
+                          ? c.home_weather_wet
+                          : c.home_weather_dry}
                       </p>
                     </div>
                   </>
@@ -410,10 +409,10 @@ export default function Home() {
                 />
               </div>
               <div className="pt-4">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-tea">Desk Craft</span>
-                <h4 className="font-display text-lg font-bold text-leaf-deep mt-0.5">Tea Cup Organiser</h4>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-tea">{c.home_card_2_tag}</span>
+                <h4 className="font-display text-lg font-bold text-leaf-deep mt-0.5">{c.home_card_2_title}</h4>
                 <p className="text-xs text-moss mt-1 line-clamp-2">
-                  Three cylindrical wells with natural grain to organize pens, clips, and scissors.
+                  {c.home_card_2_body}
                 </p>
                 <div className="mt-4 flex items-center justify-between pt-2 border-t border-leaf-deep/10">
                   <span className="font-bold text-soil">₹{priceOf("tea-cup-organiser")}</span>
@@ -421,7 +420,7 @@ export default function Home() {
                     href="/products/tea-cup-organiser"
                     className="text-xs font-semibold text-tea hover:underline"
                   >
-                    View piece &rarr;
+                    {c.home_view_piece}
                   </Link>
                 </div>
               </div>
@@ -438,10 +437,10 @@ export default function Home() {
                 />
               </div>
               <div className="pt-4">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-tea">Biodegradable</span>
-                <h4 className="font-display text-lg font-bold text-leaf-deep mt-0.5">Tea-Soil Seedling Pots</h4>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-tea">{c.home_card_3_tag}</span>
+                <h4 className="font-display text-lg font-bold text-leaf-deep mt-0.5">{c.home_card_3_title}</h4>
                 <p className="text-xs text-moss mt-1 line-clamp-2">
-                  Plant directly into garden soil — breaks down into rich organic nitrogen fertilizer in 30 days.
+                  {c.home_card_3_body}
                 </p>
                 <div className="mt-4 flex items-center justify-between pt-2 border-t border-leaf-deep/10">
                   <span className="font-bold text-soil">₹{priceOf("tea-soil-pots")}</span>
@@ -449,7 +448,7 @@ export default function Home() {
                     href="/products/tea-soil-pots"
                     className="text-xs font-semibold text-tea hover:underline"
                   >
-                    View piece &rarr;
+                    {c.home_view_piece}
                   </Link>
                 </div>
               </div>
@@ -459,11 +458,11 @@ export default function Home() {
             <div className="md:col-span-2 lg:col-span-2 rounded-3xl glass-strong border border-white/50 p-6 sm:p-7 flex flex-col justify-between shadow-soft">
               <div className="flex items-center justify-between pb-3 border-b border-leaf-deep/10">
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-tea">Signature Collection</span>
-                  <h4 className="font-display text-xl font-bold text-leaf-deep">Artisanal Decor & Stationery</h4>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-tea">{c.home_collection_tag}</span>
+                  <h4 className="font-display text-xl font-bold text-leaf-deep">{c.home_collection_title}</h4>
                 </div>
                 <Link href="/products" className="text-xs font-semibold text-leaf-deep hover:underline">
-                  Browse range &rarr;
+                  {c.home_collection_cta}
                 </Link>
               </div>
 
@@ -476,8 +475,8 @@ export default function Home() {
                     className="object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent p-3 flex flex-col justify-end text-white">
-                    <p className="text-xs font-bold">Wall Leaf Tile</p>
-                    <p className="text-[11px] text-amber-200">₹{priceOf("wall-leaf-tile")} &bull; 15 chai cups</p>
+                    <p className="text-xs font-bold">{c.home_tile_1_title}</p>
+                    <p className="text-[11px] text-amber-200">₹{priceOf("wall-leaf-tile")} &bull; {c.home_tile_1_meta}</p>
                   </div>
                 </div>
 
@@ -489,15 +488,15 @@ export default function Home() {
                     className="object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent p-3 flex flex-col justify-end text-white">
-                    <p className="text-xs font-bold">Leaf Notebook</p>
-                    <p className="text-[11px] text-amber-200">₹{priceOf("leaf-notebook")} &bull; 30 chai cups</p>
+                    <p className="text-xs font-bold">{c.home_tile_2_title}</p>
+                    <p className="text-[11px] text-amber-200">₹{priceOf("leaf-notebook")} &bull; {c.home_tile_2_meta}</p>
                   </div>
                 </div>
               </div>
 
               <div className="flex items-center justify-between text-xs text-moss pt-2">
-                <span>Hand-pressed with hydraulic moulds &bull; 100% rigid circular composite</span>
-                <span className="font-semibold text-leaf-deep">Zero Waste</span>
+                <span>{c.home_collection_note}</span>
+                <span className="font-semibold text-leaf-deep">{c.home_collection_badge}</span>
               </div>
             </div>
 
@@ -510,12 +509,12 @@ export default function Home() {
         <Container>
           <Reveal>
             <div className="text-center max-w-xl mx-auto mb-12">
-              <span className="text-xs font-bold uppercase tracking-[0.25em] text-tea">Chapter 3 &bull; The Range</span>
+              <span className="text-xs font-bold uppercase tracking-[0.25em] text-tea">{c.home_range_tag}</span>
               <h2 className="font-display text-3xl sm:text-4xl font-bold text-soil mt-1">
-                Handcrafted from chai waste
+                {c.home_range_title}
               </h2>
               <p className="text-sm text-moss mt-2">
-                Swipe through the collection — every single piece started as spent leaves from a tea glass.
+                {c.home_range_subtitle}
               </p>
             </div>
           </Reveal>
@@ -540,13 +539,13 @@ export default function Home() {
         <Container>
           <Reveal>
             <SectionHeading
-              tag="The Method &bull; Chapter 2"
-              title="From chai waste to an enduring piece"
-              subtitle="A clean, non-toxic circular craft method with full traceability, from chai stall to finished piece."
+              tag={c.home_method_tag}
+              title={c.home_method_title}
+              subtitle={c.home_method_subtitle}
             />
           </Reveal>
           <div className="mt-14 grid gap-x-10 gap-y-8 border-t border-leaf-deep/15 pt-10 sm:grid-cols-2 lg:grid-cols-3">
-            {processSteps.slice(0, 6).map((step, i) => (
+            {processStepsFrom(c).slice(0, 6).map((step, i) => (
               <Reveal key={step.n} delay={i * 0.05}>
                 <div className="group rounded-2xl glass p-6 hover:shadow-soft transition-all">
                   <span className="font-display text-3xl font-light text-tea">
@@ -563,7 +562,7 @@ export default function Home() {
               href="/process"
               className="inline-flex items-center gap-2 rounded-full bg-leaf-deep px-6 py-3 text-xs font-semibold text-white shadow-soft hover:bg-sprout-dark transition-all"
             >
-              <span>Explore all 7 steps in detail</span>
+              <span>{c.home_method_cta}</span>
               <ArrowRightIcon className="h-4 w-4" />
             </Link>
           </Reveal>
@@ -575,12 +574,12 @@ export default function Home() {
         <Container>
           <Reveal>
             <div className="flex items-end justify-between gap-4">
-              <SectionHeading tag="The Shop" title="Featured pieces" />
+              <SectionHeading tag={c.home_featured_tag} title={c.home_featured_title} />
               <Link
                 href="/products"
                 className="hidden shrink-0 items-center gap-2 border-b-2 border-tea/60 pb-0.5 text-sm font-semibold text-tea transition-colors hover:border-leaf-deep hover:text-leaf-deep sm:inline-flex"
               >
-                View all pieces <ArrowRightIcon className="h-4 w-4" />
+                {c.home_featured_cta} <ArrowRightIcon className="h-4 w-4" />
               </Link>
             </div>
           </Reveal>
@@ -593,7 +592,7 @@ export default function Home() {
           </div>
           <div className="mt-10 text-center sm:hidden">
             <Link href="/products">
-              <Button fullWidth variant="outline">View all products</Button>
+              <Button fullWidth variant="outline">{c.home_featured_cta_mobile}</Button>
             </Link>
           </div>
         </Container>
@@ -603,19 +602,17 @@ export default function Home() {
       <section className="py-16 sm:py-32 bg-oat">
         <Container className="grid items-center gap-14 lg:grid-cols-2">
           <Reveal className="order-2 lg:order-1">
-            <span className="text-xs font-bold uppercase tracking-[0.25em] text-tea">Chapter 1 &bull; Our Story</span>
+            <span className="text-xs font-bold uppercase tracking-[0.25em] text-tea">{c.home_story_tag}</span>
             <h2 className="font-display text-3xl sm:text-5xl font-bold text-soil mt-2">
-              A question about what gets thrown away
+              {c.home_story_title}
             </h2>
             <p className="mt-5 text-sm sm:text-base leading-relaxed text-moss">
-              Walking past tea stalls in our city, we noticed bin after bin overflowing with used tea leaves.
-              We asked: why throw away rich organic fiber when it can become durable desks, pen stands, and pots?
-              That question became TeaRX.
+              {c.home_story_body}
             </p>
             <div className="mt-8">
               <Link href="/about">
                 <button className="rounded-full border border-leaf-deep/30 px-6 py-2.5 text-xs font-semibold text-leaf-deep hover:bg-leaf-deep hover:text-white transition-all">
-                  Read the research journey &rarr;
+                  {c.home_story_cta}
                 </button>
               </Link>
             </div>
@@ -635,7 +632,7 @@ export default function Home() {
                     <BrandLogo className="h-9 w-9 ring-2 ring-white/50 shadow-soft" sizes="36px" />
                     <p className="text-xs font-medium flex items-center gap-2">
                       <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                      Handcrafted in Indore, India
+                      {c.home_story_caption}
                     </p>
                   </div>
                 </div>

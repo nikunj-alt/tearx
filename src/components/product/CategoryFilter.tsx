@@ -4,9 +4,12 @@ import { useMemo, useState } from "react";
 import type { Product, Category } from "@/lib/types";
 import { categories, categoryLabels } from "@/lib/data/products";
 import ProductGrid from "./ProductGrid";
+import { useSiteContent } from "@/hooks/useSiteContent";
+import { categoryLabel } from "@/lib/site-content";
 
 export default function CategoryFilter({ products }: { products: Product[] }) {
   const [active, setActive] = useState<Category | "all">("all");
+  const c = useSiteContent();
 
   const filtered = useMemo(
     () => (active === "all" ? products : products.filter((p) => p.category === active)),
@@ -28,7 +31,7 @@ export default function CategoryFilter({ products }: { products: Product[] }) {
                 : "bg-white/50 text-moss hover:bg-white/80 hover:text-leaf-deep"
             }`}
           >
-            {tab === "all" ? "All" : categoryLabels[tab]}
+            {tab === "all" ? c.shop_all_label : categoryLabel(c, tab, categoryLabels[tab])}
           </button>
         ))}
       </div>

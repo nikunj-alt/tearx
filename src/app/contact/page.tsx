@@ -6,12 +6,13 @@ import SectionHeading from "@/components/ui/SectionHeading";
 import Input from "@/components/ui/Input";
 import Button from "@/components/ui/Button";
 import AccountModal from "@/components/auth/AccountModal";
-import { CONTACT_EMAIL } from "@/lib/constants";
+import { useSiteContent } from "@/hooks/useSiteContent";
 import { useAuth } from "@/components/auth/AuthProvider";
 import BrandLogo from "@/components/ui/BrandLogo";
 
 export default function ContactPage() {
   const { user, refresh } = useAuth();
+  const c = useSiteContent();
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", message: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -70,9 +71,9 @@ export default function ContactPage() {
   return (
     <Container className="max-w-3xl py-16 sm:py-24">
       <SectionHeading
-        tag="Get in touch"
-        title="Talk to the team"
-        subtitle="Questions about the project, the process, or the products? Drop us a line."
+        tag={c.contact_tag}
+        title={c.contact_title}
+        subtitle={c.contact_subtitle}
       />
 
       <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_280px]">
@@ -89,16 +90,16 @@ export default function ContactPage() {
               Something went wrong sending your message. Please try again.
             </div>
           )}
-          <Input label="Your name" value={form.name} error={errors.name} onChange={(e) => setField("name", e.target.value)} />
-          <Input label="Your email" type="email" value={form.email} error={errors.email} onChange={(e) => setField("email", e.target.value)} />
+          <Input label={c.contact_name_label} value={form.name} error={errors.name} onChange={(e) => setField("name", e.target.value)} />
+          <Input label={c.contact_email_label} type="email" value={form.email} error={errors.email} onChange={(e) => setField("email", e.target.value)} />
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="message" className="text-sm font-medium text-moss">Message</label>
+            <label htmlFor="message" className="text-sm font-medium text-moss">{c.contact_message_label}</label>
             <textarea
               id="message"
               rows={5}
               value={form.message}
               onChange={(e) => setField("message", e.target.value)}
-              placeholder="Tell us what you'd like to know…"
+              placeholder={c.contact_message_placeholder}
               className={`rounded-2xl border border-leaf-deep/15 bg-white/70 px-5 py-4 text-sm text-leaf-deep placeholder:text-moss/50 focus:border-tea focus:outline-2 focus:outline-tea/40 ${
                 errors.message ? "border-red-400" : "border-moss/25"
               }`}
@@ -107,11 +108,11 @@ export default function ContactPage() {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" disabled={status === "sending"}>
-              {status === "sending" ? "Sending…" : "Send message"}
+              {status === "sending" ? "Sending…" : c.contact_send_button}
             </Button>
             {!user && (
               <span className="text-xs text-moss">
-                You&apos;ll be asked to log in so you can see our reply.
+                {c.contact_login_note}
               </span>
             )}
           </div>
@@ -119,17 +120,17 @@ export default function ContactPage() {
 
         <aside className="space-y-5">
           <div className="rounded-biophilic shadow-soft ring-1 ring-leaf-deep/8 bg-white/70 p-6">
-            <h3 className="font-display text-lg font-medium text-leaf-deep">The team</h3>
+            <h3 className="font-display text-lg font-medium text-leaf-deep">{c.contact_team_title}</h3>
             <p className="mt-2 text-sm leading-relaxed text-moss">
-              We&apos;re happy to talk about the craft, the brand, and the next steps.
+              {c.contact_team_body}
             </p>
           </div>
           <div className="rounded-biophilic bg-leaf-deep p-6 text-oat shadow-natural">
             <BrandLogo className="h-11 w-11 ring-2 ring-white/30 shadow-soft" sizes="44px" />
-            <h3 className="mt-3 font-display text-lg font-medium">Reach us</h3>
+            <h3 className="mt-3 font-display text-lg font-medium">{c.contact_reach_title}</h3>
             <ul className="mt-3 space-y-2 text-sm text-oat/80">
               <li>
-                <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-oat">{CONTACT_EMAIL}</a>
+                <a href={`mailto:${c.contact_email}`} className="hover:text-oat">{c.contact_email}</a>
               </li>
             </ul>
           </div>

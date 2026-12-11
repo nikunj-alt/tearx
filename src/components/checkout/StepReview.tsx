@@ -8,11 +8,14 @@ import type { CartItem, CustomerDetails, PaymentMethod } from "@/lib/types";
 export default function StepReview({
   items,
   subtotal,
+  shippingFee = 0,
   customer,
   paymentMethod = "cod",
 }: {
   items: CartItem[];
+  /** Merchandise subtotal; total = subtotal + shippingFee. */
   subtotal: number;
+  shippingFee?: number;
   customer: CustomerDetails;
   paymentMethod?: PaymentMethod;
 }) {
@@ -61,11 +64,15 @@ export default function StepReview({
         </div>
       </div>
 
-      <div className="flex items-center justify-between rounded-2xl bg-kraft px-5 py-4">
-        <span className="font-medium text-leaf-deep">Subtotal</span>
-        <span className="font-display text-xl font-semibold text-leaf-deep">
-          {formatINR(subtotal)}
-        </span>
+      <div className="space-y-1 rounded-2xl bg-kraft px-5 py-4 text-sm">
+        <p className="flex justify-between"><span className="text-moss">Subtotal</span><span>{formatINR(subtotal)}</span></p>
+        <p className="flex justify-between"><span className="text-moss">Shipping</span><span>{shippingFee > 0 ? formatINR(shippingFee) : "Free"}</span></p>
+        <p className="flex items-center justify-between border-t border-leaf-deep/10 pt-2">
+          <span className="font-medium text-leaf-deep">Total</span>
+          <span className="font-display text-xl font-semibold text-leaf-deep">
+            {formatINR(subtotal + shippingFee)}
+          </span>
+        </p>
       </div>
     </div>
   );

@@ -1,31 +1,16 @@
-import type { Metadata } from "next";
 import Container from "@/components/layout/Container";
 import { ContentHeading, ContentParagraphs, CText } from "@/components/content/SiteContent";
 import { LeafIcon } from "@/components/icons";
 import BrandLogo from "@/components/ui/BrandLogo";
 
-export const metadata: Metadata = {
-  title: "Our Story — TeaRX",
-  description: "Why we started TeaRX — turning chai waste into useful things.",
-};
+import { contentMetadata } from "@/lib/server/seo";
 
-const values = [
-  {
-    icon: "leaf",
-    title: "Reduce",
-    body: "Every cup of tea is a handful of waste. We take that waste and keep it in use.",
-  },
-  {
-    icon: "leaf",
-    title: "Reuse",
-    body: "The same leaves that steeped your chai become the desk, stand, or decor you keep.",
-  },
-  {
-    icon: "leaf",
-    title: "Recycle",
-    body: "When a piece finally wears out, the materials return to the earth — naturally.",
-  },
-];
+export const generateMetadata = () => contentMetadata("seo_about_title", "seo_about_description");
+
+const values = ([1, 2, 3] as const).map((n) => ({
+  title: `about_value_${n}_title` as const,
+  body: `about_value_${n}_body` as const,
+}));
 
 export default function AboutPage() {
   return (
@@ -42,7 +27,7 @@ export default function AboutPage() {
         </div>
 
         <div className="rounded-biophilic bg-leaf-deep p-8 text-oat shadow-natural">
-          <h2 className="text-xl font-medium text-sprout">The three Rs</h2>
+          <h2 className="text-xl font-medium text-sprout"><CText k="about_values_title" /></h2>
           <div className="mt-5 space-y-6">
             {values.map((v) => (
               <div key={v.title} className="flex gap-4">
@@ -50,8 +35,8 @@ export default function AboutPage() {
                   <LeafIcon className="h-5 w-5" />
                 </span>
                 <div>
-                  <h3 className="font-medium">{v.title}</h3>
-                  <p className="mt-1 text-sm leading-relaxed text-oat/70">{v.body}</p>
+                  <h3 className="font-medium"><CText k={v.title} /></h3>
+                  <p className="mt-1 text-sm leading-relaxed text-oat/70"><CText k={v.body} /></p>
                 </div>
               </div>
             ))}

@@ -3,6 +3,7 @@ import { adminGuard } from "@/lib/server/guards";
 import { getSupabaseServer } from "@/lib/services/supabase-server";
 import { resolveProductImage } from "@/lib/services/products";
 import type { OrderStatus } from "@/lib/types";
+import { sanitizeStockCount } from "@/lib/store-rules";
 import {
   ORDER_STATUSES,
   UUID_RE,
@@ -87,6 +88,7 @@ export async function POST(req: Request) {
             image: resolveProductImage(p.image, p.slug),
             impact: p.impact,
             in_stock: p.inStock,
+            ...(p.stockCount !== undefined ? { stock_count: p.stockCount } : {}),
             featured: p.featured,
             related: p.related,
           },
@@ -99,10 +101,29 @@ export async function POST(req: Request) {
       }
 
       case "product:toggle-stock": {
+        const slug = String(body.slug ?? "");
+        const inStock = !!body.inStock;
+        // Fetch first so a tracked count is respected: marking out pauses
+        // the product without destroying its count, and a tracked 0 cannot
+        // be toggled back in until units are actually recorded.
+        const { data: existing, error: lookupError } = await db
+          .from("ecobrew_products")
+          .select("*")
+          .eq("slug", slug)
+          .maybeSingle();
+        if (lookupError) return dbError(lookupError);
+        if (!existing) return notFound("Product");
+        const stockCount = sanitizeStockCount(existing.stock_count);
+        if (inStock && stockCount === 0) {
+          return NextResponse.json(
+            { ok: false, error: "Stock count is 0 — set a stock count above 0 (or clear it for untracked) before marking this in stock." },
+            { status: 400 },
+          );
+        }
         const { data, error } = await db
           .from("ecobrew_products")
-          .update({ in_stock: !!body.inStock })
-          .eq("slug", String(body.slug ?? ""))
+          .update({ in_stock: inStock })
+          .eq("slug", slug)
           .select("slug");
         if (error) return dbError(error);
         if (!data?.length) return notFound("Product");

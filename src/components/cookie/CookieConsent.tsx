@@ -4,6 +4,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import BrandLogo from "@/components/ui/BrandLogo";
+import { useSiteContent } from "@/hooks/useSiteContent";
 
 type Consent = "accepted" | "declined" | null;
 
@@ -19,6 +20,7 @@ export default function CookieConsent() {
   );
 
   const visible = consent === null;
+  const c = useSiteContent();
 
   return (
     <AnimatePresence>
@@ -35,11 +37,9 @@ export default function CookieConsent() {
           <div className="flex items-start gap-3">
             <BrandLogo className="mt-0.5 h-10 w-10 ring-1 ring-leaf-deep/15 shadow-sm" sizes="40px" />
             <div className="min-w-0">
-              <p className="text-sm font-medium text-leaf-deep">We use cookies</p>
+              <p className="text-sm font-medium text-leaf-deep">{c.cookie_banner_title}</p>
               <p className="mt-1 text-sm leading-relaxed text-moss">
-                TeaRX uses a small, secure session cookie and local storage to
-                keep you signed in, remember your cart, and save your
-                preferences. We don&apos;t track you for ads.
+                {c.cookie_banner_body}
               </p>
             </div>
           </div>
@@ -49,21 +49,21 @@ export default function CookieConsent() {
               href="/cookie-policy"
               className="rounded-full px-4 py-2 text-sm font-medium text-moss transition-colors hover:bg-white/60"
             >
-              Cookie policy
+              {c.cookie_banner_policy}
             </Link>
             <button
               type="button"
               onClick={() => setConsent("declined")}
               className="rounded-full border border-moss/30 px-4 py-2 text-sm font-medium text-moss transition-colors hover:border-moss"
             >
-              Decline
+              {c.cookie_banner_decline}
             </button>
             <button
               type="button"
               onClick={() => setConsent("accepted")}
               className="rounded-full bg-sprout px-5 py-2 text-sm font-medium text-leaf-deep transition-colors hover:bg-sprout-dark"
             >
-              Accept
+              {c.cookie_banner_accept}
             </button>
           </div>
         </motion.div>
