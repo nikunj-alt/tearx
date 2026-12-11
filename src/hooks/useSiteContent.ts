@@ -3,20 +3,35 @@
 import { useEffect, useState } from "react";
 import { CONTENT_DEFAULTS, mergeContent, type SiteContent } from "@/lib/site-content";
 
+/** How long a fetched copy is reused before a mount revalidates it, so an
+ *  admin edit shows up within ~30s without refetching on every render. */
+const TTL_MS = 30_000;
+
 let cached: SiteContent | null = null;
+let cachedAt = 0;
 let inflight: Promise<SiteContent> | null = null;
 
 function load(): Promise<SiteContent> {
-  if (cached) return Promise.resolve(cached);
-  inflight ??= fetch("/api/content")
-    .then((r) => r.json())
-    .then((d: { content?: Record<string, string> }) => {
+  if (cached && Date.now() - cachedAt < TTL_MS) return Promise.resolve(cached);
+  inflight ??= (async () => {
+    try {
+      const r = await fetch("/api/content");
+      if (!r.ok) throw new Error(`content ${r.status}`);
+      const d = (await r.json()) as { content?: Record<string, string> };
+      if (!d.content || typeof d.content !== "object") throw new Error("bad content");
       cached = mergeContent(
-        Object.entries(d.content ?? {}).map(([key, value]) => ({ key, value })),
+        Object.entries(d.content).map(([key, value]) => ({ key, value })),
       );
+      cachedAt = Date.now();
       return cached;
-    })
-    .catch(() => ({ ...CONTENT_DEFAULTS }));
+    } catch {
+      // Never cache a failure (cachedAt stays stale, so the next mount
+      // retries); keep showing the last good copy, or the defaults.
+      return cached ?? { ...CONTENT_DEFAULTS };
+    }
+  })().finally(() => {
+    inflight = null;
+  });
   return inflight;
 }
 

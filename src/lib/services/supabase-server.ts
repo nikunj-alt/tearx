@@ -19,12 +19,24 @@ import { randomUUID } from "node:crypto";
 import { products as staticProducts } from "@/lib/data/products";
 import type { ProductRow, UserRow, OrderRow, ContactRow } from "@/lib/supabase-types";
 
-// In-memory mock database store for development / preview environments without Supabase keys
+// In-memory mock database store for development / preview environments without Supabase keys.
+// It mimics the Supabase PostgREST chain shapes the routes actually use:
+//   select(cols, {count,head}).eq().in().order().limit().range() / .maybeSingle() / .single()
+//   insert|upsert(rows).select().single()
+//   update(fields).eq().select()   -> data = affected rows ([] when nothing matched)
+//   delete().eq().select()         -> data = deleted rows
+// Without a trailing .select(), mutations return data: null, like PostgREST.
+type MockRow = Record<string, unknown>;
+interface MockError { message: string; code?: string }
+interface MockResult { data: MockRow[] | null; error: MockError | null; count: number | null }
+
 interface MockDbStore {
   users: Map<string, UserRow>;
   products: Map<string, ProductRow>;
   orders: Map<string, OrderRow>;
   contacts: Map<string, ContactRow>;
+  reviews: Map<string, MockRow>;
+  siteContent: Map<string, MockRow>;
   storage: Map<string, string>;
 }
 
@@ -50,175 +62,304 @@ function getMockDb(): MockDbStore {
       });
     }
 
-    const usersMap = new Map<string, UserRow>();
-
     globalStore.__tearx_mock_db = {
-      users: usersMap,
+      users: new Map<string, UserRow>(),
       products: productsMap,
       orders: new Map<string, OrderRow>(),
       contacts: new Map<string, ContactRow>(),
+      reviews: new Map<string, MockRow>(),
+      siteContent: new Map<string, MockRow>(),
       storage: new Map<string, string>(),
     };
   }
+  // A store created before a table existed (dev HMR) gains it empty.
+  globalStore.__tearx_mock_db.reviews ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.siteContent ??= new Map<string, MockRow>();
   return globalStore.__tearx_mock_db;
 }
 
-class MockQueryBuilder<T extends Record<string, unknown>> {
-  private filters: Array<(item: T) => boolean> = [];
-  private sortFn: ((a: T, b: T) => number) | null = null;
+/** Table -> its map + primary-key column. Null for tables the mock lacks. */
+function mockTable(table: string): { rows: Map<string, MockRow>; pk: string } | null {
+  const db = getMockDb();
+  const tables: Record<string, { rows: Map<string, unknown>; pk: string }> = {
+    ecobrew_users: { rows: db.users, pk: "user_id" },
+    ecobrew_products: { rows: db.products, pk: "slug" },
+    ecobrew_orders: { rows: db.orders, pk: "id" },
+    ecobrew_contacts: { rows: db.contacts, pk: "id" },
+    ecobrew_reviews: { rows: db.reviews, pk: "id" },
+    site_content: { rows: db.siteContent, pk: "key" },
+  };
+  return (tables[table] as { rows: Map<string, MockRow>; pk: string } | undefined) ?? null;
+}
 
-  constructor(private getItems: () => T[]) {}
+type MockFilter = (item: MockRow) => boolean;
 
-  select(_fields?: string) {
+class MockQueryBuilder {
+  private filters: MockFilter[] = [];
+  private sortFn: ((a: MockRow, b: MockRow) => number) | null = null;
+  private limitN: number | null = null;
+  private rangeFrom = 0;
+  private rangeTo: number | null = null;
+  private wantCount = false;
+  private head = false;
+
+  constructor(
+    private getItems: () => MockRow[],
+    private tableError: MockError | null = null,
+  ) {}
+
+  select(_fields?: string, options?: { count?: string; head?: boolean }) {
     void _fields;
+    this.wantCount = options?.count === "exact";
+    this.head = options?.head === true;
     return this;
   }
 
   eq(col: string, val: unknown) {
-    this.filters.push((item) => (item as Record<string, unknown>)[col] === val);
+    this.filters.push((item) => item[col] === val);
     return this;
   }
 
   in(col: string, vals: unknown[]) {
     const set = new Set(vals);
-    this.filters.push((item) => set.has((item as Record<string, unknown>)[col]));
+    this.filters.push((item) => set.has(item[col]));
     return this;
   }
 
   order(col: string, options?: { ascending?: boolean }) {
     const asc = options?.ascending !== false;
     this.sortFn = (a, b) => {
-      const va = (a as Record<string, unknown>)[col];
-      const vb = (b as Record<string, unknown>)[col];
+      const va = a[col];
+      const vb = b[col];
       if (va === vb) return 0;
       if (va === undefined || va === null) return 1;
       if (vb === undefined || vb === null) return -1;
-      return (va > vb ? 1 : -1) * (asc ? 1 : -1);
+      return ((va as string) > (vb as string) ? 1 : -1) * (asc ? 1 : -1);
     };
     return this;
   }
 
-  private execute(): T[] {
+  limit(n: number) {
+    this.limitN = n;
+    return this;
+  }
+
+  range(from: number, to: number) {
+    this.rangeFrom = from;
+    this.rangeTo = to;
+    return this;
+  }
+
+  private matched(): MockRow[] {
     let result = this.getItems().slice();
-    for (const filter of this.filters) {
-      result = result.filter(filter);
-    }
-    if (this.sortFn) {
-      result.sort(this.sortFn);
-    }
+    for (const filter of this.filters) result = result.filter(filter);
+    if (this.sortFn) result.sort(this.sortFn);
     return result;
   }
 
-  async maybeSingle(): Promise<{ data: T | null; error: null }> {
-    const list = this.execute();
-    return { data: list[0] ?? null, error: null };
+  private execute(): MockRow[] {
+    let result = this.matched().slice(
+      this.rangeFrom,
+      this.rangeTo === null ? undefined : this.rangeTo + 1,
+    );
+    if (this.limitN !== null) result = result.slice(0, this.limitN);
+    return result;
   }
 
-  async single(): Promise<{ data: T | null; error: { message: string } | null }> {
+  async maybeSingle(): Promise<{ data: MockRow | null; error: MockError | null }> {
+    if (this.tableError) return { data: null, error: this.tableError };
+    return { data: this.execute()[0] ?? null, error: null };
+  }
+
+  async single(): Promise<{ data: MockRow | null; error: MockError | null }> {
+    if (this.tableError) return { data: null, error: this.tableError };
     const list = this.execute();
-    if (list.length === 0) {
-      return { data: null, error: { message: "Row not found" } };
-    }
+    if (list.length === 0) return { data: null, error: { message: "Row not found" } };
     return { data: list[0], error: null };
   }
 
-  then<TResult1 = { data: T[]; error: null }, TResult2 = never>(
-    onfulfilled?: ((value: { data: T[]; error: null }) => TResult1 | PromiseLike<TResult1>) | null,
+  then<TResult1 = MockResult, TResult2 = never>(
+    onfulfilled?: ((value: MockResult) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
   ): Promise<TResult1 | TResult2> {
-    const result = { data: this.execute(), error: null };
+    const result: MockResult = this.tableError
+      ? { data: null, error: this.tableError, count: null }
+      : {
+          // head:true returns no rows, only the count, like PostgREST.
+          data: this.head ? null : this.execute(),
+          error: null,
+          count: this.wantCount ? this.matched().length : null,
+        };
     return Promise.resolve(result).then(onfulfilled, onrejected);
+  }
+}
+
+/** Deferred insert/upsert/update/delete: filters and .select() may still be
+ *  chained, so the write runs once, when the chain is awaited (or
+ *  .single()/.maybeSingle() is called). */
+class MockMutationBuilder {
+  private filters: MockFilter[] = [];
+  private selected = false;
+  private cached: MockResult | null = null;
+
+  constructor(private run: (filters: MockFilter[]) => MockResult) {}
+
+  eq(col: string, val: unknown) {
+    this.filters.push((item) => item[col] === val);
+    return this;
+  }
+
+  in(col: string, vals: unknown[]) {
+    const set = new Set(vals);
+    this.filters.push((item) => set.has(item[col]));
+    return this;
+  }
+
+  select(_fields?: string) {
+    void _fields;
+    this.selected = true;
+    return this;
+  }
+
+  private execute(): MockResult {
+    this.cached ??= this.run(this.filters);
+    return this.cached;
+  }
+
+  async maybeSingle(): Promise<{ data: MockRow | null; error: MockError | null }> {
+    const { data, error } = this.execute();
+    return { data: data?.[0] ?? null, error };
+  }
+
+  async single(): Promise<{ data: MockRow | null; error: MockError | null }> {
+    const { data, error } = this.execute();
+    if (error) return { data: null, error };
+    if (!data?.length) return { data: null, error: { message: "Row not found" } };
+    return { data: data[0], error: null };
+  }
+
+  then<TResult1 = MockResult, TResult2 = never>(
+    onfulfilled?: ((value: MockResult) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): Promise<TResult1 | TResult2> {
+    const result = this.execute();
+    // PostgREST returns affected rows only when .select() was chained.
+    return Promise.resolve(
+      this.selected || result.error ? result : { ...result, data: null },
+    ).then(onfulfilled, onrejected);
   }
 }
 
 class MockSupabaseServerClient {
   from(table: string) {
-    const db = getMockDb();
+    const target = mockTable(table);
+    const tableError: MockError | null = target
+      ? null
+      : { message: `mock table ${table} not implemented` };
+    const fail = () => new MockMutationBuilder(() => ({ data: null, error: tableError, count: null }));
 
-    const getItems = (): Array<Record<string, unknown>> => {
-      if (table === "ecobrew_users") return Array.from(db.users.values()) as unknown as Array<Record<string, unknown>>;
-      if (table === "ecobrew_products") return Array.from(db.products.values()) as unknown as Array<Record<string, unknown>>;
-      if (table === "ecobrew_orders") return Array.from(db.orders.values()) as unknown as Array<Record<string, unknown>>;
-      if (table === "ecobrew_contacts") return Array.from(db.contacts.values()) as unknown as Array<Record<string, unknown>>;
-      return [];
+    const withDefaults = (row: MockRow): MockRow => {
+      const out = { ...row };
+      if ((table === "ecobrew_contacts" || table === "ecobrew_reviews") && !out.id) {
+        out.id = randomUUID();
+      }
+      if (table === "ecobrew_orders" && !out.id) out.id = `ECB-${Date.now()}`;
+      if (table !== "site_content" && !out.created_at) {
+        out.created_at = new Date().toISOString();
+      }
+      return out;
     };
 
     return {
-      select: (fields?: string) => new MockQueryBuilder(getItems).select(fields),
-      insert: async (rows: Array<Record<string, unknown>>) => {
-        for (const row of rows) {
-          if (table === "ecobrew_users") {
-            const uid = String(row.user_id || "");
-            if (db.users.has(uid)) {
-              return { data: null, error: { message: `User ID "${uid}" is already taken.`, code: "23505" } };
+      select: (fields?: string, options?: { count?: string; head?: boolean }) =>
+        new MockQueryBuilder(
+          () => (target ? Array.from(target.rows.values()) : []),
+          tableError,
+        ).select(fields, options),
+
+      insert: (input: MockRow | MockRow[]) => {
+        if (!target) return fail();
+        return new MockMutationBuilder(() => {
+          const rows = (Array.isArray(input) ? input : [input]).map(withDefaults);
+          // Validate the whole batch first, like a single SQL insert.
+          const seen = new Set<string>();
+          for (const row of rows) {
+            const key = String(row[target.pk] ?? "");
+            if (table === "ecobrew_users" && target.rows.has(key)) {
+              return { data: null, error: { message: `User ID "${key}" is already taken.`, code: "23505" }, count: null };
             }
-            const authId = row.supabase_auth_id;
-            if (authId && [...db.users.values()].some((u) => (u as unknown as Record<string, unknown>).supabase_auth_id === authId)) {
-              return { data: null, error: { message: "duplicate supabase_auth_id", code: "23505" } };
+            if (
+              table === "ecobrew_users" && row.supabase_auth_id &&
+              [...target.rows.values()].some((u) => u.supabase_auth_id === row.supabase_auth_id)
+            ) {
+              return { data: null, error: { message: "duplicate supabase_auth_id", code: "23505" }, count: null };
             }
-            db.users.set(uid, row as unknown as UserRow);
-          } else if (table === "ecobrew_products") {
-            const slug = String(row.slug || "");
-            db.products.set(slug, row as unknown as ProductRow);
-          } else if (table === "ecobrew_orders") {
-            const key = row.idempotency_key;
-            if (key && [...db.orders.values()].some((o) => o.user_id === row.user_id && (o as unknown as Record<string, unknown>).idempotency_key === key)) {
-              return { data: null, error: { message: "duplicate idempotency_key", code: "23505" } };
+            if (
+              table === "ecobrew_orders" && row.idempotency_key &&
+              [...target.rows.values()].some(
+                (o) => o.user_id === row.user_id && o.idempotency_key === row.idempotency_key,
+              )
+            ) {
+              return { data: null, error: { message: "duplicate idempotency_key", code: "23505" }, count: null };
             }
-            const id = String(row.id || `ECB-${Date.now()}`);
-            db.orders.set(id, row as unknown as OrderRow);
-          } else if (table === "ecobrew_contacts") {
-            const id = String(row.id || randomUUID());
-            db.contacts.set(id, { ...row, id, created_at: new Date().toISOString() } as unknown as ContactRow);
+            if (target.rows.has(key) || seen.has(key)) {
+              return { data: null, error: { message: `duplicate ${target.pk}`, code: "23505" }, count: null };
+            }
+            seen.add(key);
           }
-        }
-        return { data: rows, error: null };
+          for (const row of rows) target.rows.set(String(row[target.pk] ?? ""), row);
+          return { data: rows, error: null, count: null };
+        });
       },
-      upsert: async (rows: Array<Record<string, unknown>>, options?: { onConflict?: string; ignoreDuplicates?: boolean }) => {
-        for (const row of rows) {
-          if (table === "ecobrew_users") {
-            const uid = String(row.user_id || "");
-            if (options?.ignoreDuplicates && db.users.has(uid)) {
-              continue;
-            }
-            db.users.set(uid, row as unknown as UserRow);
-          } else if (table === "ecobrew_products") {
-            const slug = String(row.slug || "");
-            db.products.set(slug, row as unknown as ProductRow);
-          } else if (table === "ecobrew_orders") {
-            const id = String(row.id || "");
-            db.orders.set(id, row as unknown as OrderRow);
+
+      upsert: (
+        input: MockRow | MockRow[],
+        options?: { onConflict?: string; ignoreDuplicates?: boolean },
+      ) => {
+        if (!target) return fail();
+        return new MockMutationBuilder(() => {
+          const conflict = options?.onConflict ?? target.pk;
+          const written: MockRow[] = [];
+          for (const raw of Array.isArray(input) ? input : [input]) {
+            const existing = [...target.rows.values()].find(
+              (r) => String(r[conflict] ?? "") === String(raw[conflict] ?? ""),
+            );
+            if (existing && options?.ignoreDuplicates) continue;
+            const row = existing ? { ...existing, ...raw } : withDefaults(raw);
+            target.rows.set(String(row[target.pk] ?? ""), row);
+            written.push(row);
           }
-        }
-        return { data: rows, error: null };
+          return { data: written, error: null, count: null };
+        });
       },
-      update: (fields: Record<string, unknown>) => ({
-        eq: async (col: string, val: unknown) => {
-          if (table === "ecobrew_users" && col === "user_id") {
-            const existing = db.users.get(String(val));
-            if (existing) db.users.set(String(val), { ...existing, ...fields });
-          } else if (table === "ecobrew_products" && col === "slug") {
-            const existing = db.products.get(String(val));
-            if (existing) db.products.set(String(val), { ...existing, ...fields });
-          } else if (table === "ecobrew_orders" && col === "id") {
-            const existing = db.orders.get(String(val));
-            if (existing) db.orders.set(String(val), { ...existing, ...fields });
-          } else if (table === "ecobrew_contacts" && col === "id") {
-            const existing = db.contacts.get(String(val));
-            if (existing) db.contacts.set(String(val), { ...existing, ...fields });
+
+      update: (fields: MockRow) => {
+        if (!target) return fail();
+        return new MockMutationBuilder((filters) => {
+          const affected: MockRow[] = [];
+          for (const [key, row] of [...target.rows.entries()]) {
+            if (!filters.every((f) => f(row))) continue;
+            const next = { ...row, ...fields };
+            target.rows.delete(key);
+            target.rows.set(String(next[target.pk] ?? key), next);
+            affected.push(next);
           }
-          return { data: null, error: null };
-        },
-      }),
-      delete: () => ({
-        eq: async (col: string, val: unknown) => {
-          if (table === "ecobrew_users" && col === "user_id") db.users.delete(String(val));
-          if (table === "ecobrew_products" && col === "slug") db.products.delete(String(val));
-          if (table === "ecobrew_orders" && col === "id") db.orders.delete(String(val));
-          if (table === "ecobrew_contacts" && col === "id") db.contacts.delete(String(val));
-          return { data: null, error: null };
-        },
-      }),
+          return { data: affected, error: null, count: null };
+        });
+      },
+
+      delete: () => {
+        if (!target) return fail();
+        return new MockMutationBuilder((filters) => {
+          const affected: MockRow[] = [];
+          for (const [key, row] of [...target.rows.entries()]) {
+            if (!filters.every((f) => f(row))) continue;
+            target.rows.delete(key);
+            affected.push(row);
+          }
+          return { data: affected, error: null, count: null };
+        });
+      },
     };
   }
 

@@ -15,8 +15,18 @@ import {
   validateCustomer,
   validateProductInput,
   sniffImageType,
+  parseDeliveryDate,
+  sanitizeOrderItems,
+  sanitizeOrderStatus,
+  statusAfterDeliveryDate,
 } from "../src/lib/validation.ts";
-import { CONTENT_DEFAULTS, mergeContent } from "../src/lib/site-content.ts";
+import {
+  CONTENT_DEFAULTS,
+  LONG_CONTENT_KEYS,
+  contentFieldLabel,
+  mergeContent,
+  normalizeContentValue,
+} from "../src/lib/site-content.ts";
 
 const SECRET = "test-secret-at-least-16-chars";
 
@@ -159,4 +169,92 @@ test("site content falls back to shipped defaults", () => {
   assert.ok(!("not_a_key" in merged));
   const schema = readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
   assert.ok(schema.includes("create table if not exists public.site_content"));
+});
+
+test("related slugs are normalized like the product slug", () => {
+  const base = {
+    slug: "leaf-pen-stand",
+    name: "Leaf Pen Stand",
+    category: "pen-stands",
+    price: 499,
+  };
+  const ok = validateProductInput({
+    ...base,
+    related: [" Leaf-Notebook ", "LEAF NOTEBOOK", "chai-coaster"],
+  });
+  assert.ok("product" in ok);
+  if ("product" in ok) assert.deepEqual(ok.product.related, ["leaf-notebook", "chai-coaster"]);
+  // Self-reference is still caught after normalization, junk still rejected.
+  assert.ok("error" in validateProductInput({ ...base, related: ["Leaf-Pen-Stand"] }));
+  assert.ok("error" in validateProductInput({ ...base, related: ["bad!"] }));
+  assert.ok("error" in validateProductInput({ ...base, related: [42] }));
+});
+
+test("delivery date parsing: clear, valid, invalid (400 not 500)", () => {
+  assert.deepEqual(parseDeliveryDate(""), { date: null });
+  assert.deepEqual(parseDeliveryDate("   "), { date: null });
+  assert.deepEqual(parseDeliveryDate(null), { date: null });
+  assert.deepEqual(parseDeliveryDate(undefined), { date: null });
+  assert.deepEqual(parseDeliveryDate("2026-12-20T00:00:00.000Z"), {
+    date: "2026-12-20T00:00:00.000Z",
+  });
+  assert.ok("error" in parseDeliveryDate("not-a-date"));
+  assert.ok("error" in parseDeliveryDate("2026-13-45"));
+  assert.ok("error" in parseDeliveryDate(12345));
+});
+
+test("delivery date never reopens delivered/cancelled; clearing keeps status", () => {
+  const date = "2026-12-20T00:00:00.000Z";
+  assert.equal(statusAfterDeliveryDate("pending", date), "in_transit");
+  assert.equal(statusAfterDeliveryDate("approved", date), "in_transit");
+  assert.equal(statusAfterDeliveryDate("in_transit", date), "in_transit");
+  assert.equal(statusAfterDeliveryDate("delivered", date), "delivered");
+  assert.equal(statusAfterDeliveryDate("cancelled", date), "cancelled");
+  for (const status of ["pending", "approved", "in_transit", "delivered", "cancelled"] as const) {
+    assert.equal(statusAfterDeliveryDate(status, null), status);
+  }
+});
+
+test("order mapper sanitisation", () => {
+  assert.equal(sanitizeOrderStatus("in_transit"), "in_transit");
+  assert.equal(sanitizeOrderStatus("shipped"), "pending");
+  assert.equal(sanitizeOrderStatus(""), "pending");
+  assert.equal(sanitizeOrderStatus(null), "pending");
+  assert.equal(sanitizeOrderStatus(7), "pending");
+  assert.deepEqual(sanitizeOrderItems("nope"), []);
+  assert.deepEqual(sanitizeOrderItems(null), []);
+  assert.deepEqual(
+    sanitizeOrderItems([
+      { slug: "leaf-pen-stand", qty: 2 },
+      { slug: "", qty: 1 },
+      { slug: "x", qty: 0 },
+      { slug: "x", qty: -3 },
+      { slug: "x", qty: "2" },
+      { slug: 9, qty: 1 },
+      null,
+      "leaf",
+      { slug: " chai-coaster ", qty: 1, extra: true },
+    ]),
+    [
+      { slug: "leaf-pen-stand", qty: 2 },
+      { slug: "chai-coaster", qty: 1 },
+    ],
+  );
+});
+
+test("content save keeps newlines in long fields, collapses single-line ones", () => {
+  for (const key of [
+    "hero_subtitle", "about_subtitle", "about_body", "process_subtitle",
+    "help_subtitle", "help_note", "footer_blurb", "footer_promise",
+  ] as const) {
+    assert.ok(LONG_CONTENT_KEYS.includes(key), `${key} should be long`);
+    assert.equal(normalizeContentValue(key, "  line one\n\nline two  "), "line one\n\nline two");
+  }
+  assert.equal(normalizeContentValue("hero_title", "  GROW\n  SMARTER "), "GROW SMARTER");
+  assert.equal(normalizeContentValue("store_name", "TeaRX"), "TeaRX");
+  assert.equal(contentFieldLabel("hero_subtitle"), "Home hero — Hero subtitle");
+  assert.equal(contentFieldLabel("cod_enabled"), "Settings — Cash on delivery");
+  // Round-trip: a saved long value survives the merge unchanged.
+  const saved = normalizeContentValue("about_body", "a\n\nb");
+  assert.equal(mergeContent([{ key: "about_body", value: saved }]).about_body, "a\n\nb");
 });

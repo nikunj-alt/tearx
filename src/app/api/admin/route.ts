@@ -3,7 +3,14 @@ import { adminGuard } from "@/lib/server/guards";
 import { getSupabaseServer } from "@/lib/services/supabase-server";
 import { resolveProductImage } from "@/lib/services/products";
 import type { OrderStatus } from "@/lib/types";
-import { validateProductInput } from "@/lib/validation";
+import {
+  ORDER_STATUSES,
+  UUID_RE,
+  parseDeliveryDate,
+  sanitizeOrderStatus,
+  statusAfterDeliveryDate,
+  validateProductInput,
+} from "@/lib/validation";
 
 /**
  * POST /api/admin
@@ -12,7 +19,7 @@ import { validateProductInput } from "@/lib/validation";
  * (database role) before touching data — never trust the client.
  *
  * Actions:
- *  - product:upsert        { product }
+ *  - product:upsert        { product, create? } (create:true -> 409 if slug exists)
  *  - product:toggle-stock  { slug, inStock }
  *  - product:delete        { slug }
  *  - order:status          { id, status }
@@ -20,13 +27,14 @@ import { validateProductInput } from "@/lib/validation";
  *  - contact:reply         { id, reply }
  */
 
-const VALID_STATUSES: OrderStatus[] = [
-  "pending",
-  "approved",
-  "in_transit",
-  "delivered",
-  "cancelled",
-];
+function dbError(error: { message: string }) {
+  console.error("admin action db error:", error.message);
+  return NextResponse.json({ ok: false, error: "Database error." }, { status: 500 });
+}
+
+function notFound(what: string) {
+  return NextResponse.json({ ok: false, error: `${what} not found.` }, { status: 404 });
+}
 
 export async function POST(req: Request) {
   const guard = await adminGuard();
@@ -49,6 +57,25 @@ export async function POST(req: Request) {
           return NextResponse.json({ ok: false, error: result.error }, { status: 400 });
         }
         const p = result.product;
+        if (body.create === true) {
+          // A "new product" save must not silently overwrite an existing
+          // product that happens to share the slug (upsert would).
+          const { data: existing, error: lookupError } = await db
+            .from("ecobrew_products")
+            .select("slug")
+            .eq("slug", p.slug)
+            .maybeSingle();
+          if (lookupError) return dbError(lookupError);
+          if (existing) {
+            return NextResponse.json(
+              {
+                ok: false,
+                error: `A product with the slug "${p.slug}" already exists. Edit that product instead, or choose a different slug.`,
+              },
+              { status: 409 },
+            );
+          }
+        }
         const { error } = await db.from("ecobrew_products").upsert([
           {
             slug: p.slug,
@@ -72,77 +99,88 @@ export async function POST(req: Request) {
       }
 
       case "product:toggle-stock": {
-        const { error } = await db
+        const { data, error } = await db
           .from("ecobrew_products")
           .update({ in_stock: !!body.inStock })
-          .eq("slug", String(body.slug ?? ""));
-        if (error) {
-          console.error("admin action db error:", error.message);
-          return NextResponse.json({ ok: false, error: "Database error." }, { status: 500 });
-        }
+          .eq("slug", String(body.slug ?? ""))
+          .select("slug");
+        if (error) return dbError(error);
+        if (!data?.length) return notFound("Product");
         return NextResponse.json({ ok: true });
       }
 
       case "product:delete": {
-        const { error } = await db
+        const { data, error } = await db
           .from("ecobrew_products")
           .delete()
-          .eq("slug", String(body.slug ?? ""));
-        if (error) {
-          console.error("admin action db error:", error.message);
-          return NextResponse.json({ ok: false, error: "Database error." }, { status: 500 });
-        }
+          .eq("slug", String(body.slug ?? ""))
+          .select("slug");
+        if (error) return dbError(error);
+        if (!data?.length) return notFound("Product");
         return NextResponse.json({ ok: true });
       }
 
       case "order:status": {
         const status = body.status as OrderStatus;
-        if (!VALID_STATUSES.includes(status)) {
+        if (!ORDER_STATUSES.includes(status)) {
           return NextResponse.json({ ok: false, error: "Invalid status." }, { status: 400 });
         }
-        const { error } = await db
+        const { data, error } = await db
           .from("ecobrew_orders")
           .update({ status })
-          .eq("id", String(body.id ?? ""));
-        if (error) {
-          console.error("admin action db error:", error.message);
-          return NextResponse.json({ ok: false, error: "Database error." }, { status: 500 });
-        }
+          .eq("id", String(body.id ?? ""))
+          .select("id");
+        if (error) return dbError(error);
+        if (!data?.length) return notFound("Order");
         return NextResponse.json({ ok: true });
       }
 
       case "order:delivery-date": {
         const id = String(body.id ?? "");
-        const value = body.date;
-        const date =
-          typeof value === "string" && value ? new Date(value).toISOString() : null;
-        if (date === null && value !== null && value !== undefined) {
-          return NextResponse.json({ ok: false, error: "Invalid date." }, { status: 400 });
+        const parsed = parseDeliveryDate(body.date);
+        if ("error" in parsed) {
+          return NextResponse.json({ ok: false, error: parsed.error }, { status: 400 });
         }
-        const { error } = await db
+        // Fetch first: a missing order is a 404, and the current status
+        // decides whether setting a date may advance the order at all
+        // (never reopen delivered/cancelled; clearing changes no status).
+        const { data: existing, error: lookupError } = await db
           .from("ecobrew_orders")
-          .update({ delivery_date: date, status: date ? "in_transit" : "approved" })
-          .eq("id", id);
-        if (error) {
-          console.error("admin action db error:", error.message);
-          return NextResponse.json({ ok: false, error: "Database error." }, { status: 500 });
-        }
+          .select("id,status")
+          .eq("id", id)
+          .maybeSingle();
+        if (lookupError) return dbError(lookupError);
+        if (!existing) return notFound("Order");
+        const current = sanitizeOrderStatus(existing.status);
+        const next = statusAfterDeliveryDate(current, parsed.date);
+        const patch: Record<string, unknown> = { delivery_date: parsed.date };
+        if (next !== current) patch.status = next;
+        const { data, error } = await db
+          .from("ecobrew_orders")
+          .update(patch)
+          .eq("id", id)
+          .select("id");
+        if (error) return dbError(error);
+        if (!data?.length) return notFound("Order");
         return NextResponse.json({ ok: true });
       }
 
       case "contact:reply": {
+        const id = typeof body.id === "string" ? body.id : "";
+        if (!UUID_RE.test(id)) {
+          return NextResponse.json({ ok: false, error: "Invalid contact id." }, { status: 400 });
+        }
         const reply = typeof body.reply === "string" ? body.reply.trim().slice(0, 4000) : "";
         if (!reply) {
           return NextResponse.json({ ok: false, error: "Reply is empty." }, { status: 400 });
         }
-        const { error } = await db
+        const { data, error } = await db
           .from("ecobrew_contacts")
           .update({ reply, replied_at: new Date().toISOString() })
-          .eq("id", String(body.id ?? ""));
-        if (error) {
-          console.error("admin action db error:", error.message);
-          return NextResponse.json({ ok: false, error: "Database error." }, { status: 500 });
-        }
+          .eq("id", id)
+          .select("id");
+        if (error) return dbError(error);
+        if (!data?.length) return notFound("Message");
         return NextResponse.json({ ok: true });
       }
 

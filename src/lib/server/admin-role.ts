@@ -13,10 +13,12 @@ import {
  */
 export async function isDbAdmin(): Promise<boolean> {
   if (!isSupabaseServerConfigured()) return false;
-  const session = await getSessionUser();
-  const sub = session?.sub;
-  if (!sub) return false;
   try {
+    // Session read inside the try: an unverifiable cookie means "not an
+    // admin" (false), never a thrown 500.
+    const session = await getSessionUser();
+    const sub = session?.sub;
+    if (!sub) return false;
     const { data, error } = await getSupabaseServer().rpc("is_admin", {
       p_uid: sub,
     });

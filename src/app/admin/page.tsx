@@ -7,12 +7,13 @@
  * goes through server routes guarded by the database admin role
  * (adminGuard), so a guest or customer gets 401/403 whatever they render.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { LayoutGrid, ShoppingBag, Package, Users as UsersIcon, Star, Inbox, FileText, Settings as SettingsIcon, Search, Bell, Plus } from "lucide-react";
+import Link from "next/link";
+import { LayoutGrid, ShoppingBag, Package, Users as UsersIcon, Star, Inbox, FileText, Settings as SettingsIcon, Search, Bell, Plus, RefreshCw } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import BrandLogo from "@/components/ui/BrandLogo";
-import { categories, categoryLabels } from "@/lib/data/products";
+import { categoryLabels } from "@/lib/data/products";
 import { CONTENT_FIELDS, type SiteContent } from "@/lib/site-content";
 import { formatINR, formatShortDate, ORDER_STATUS_LABELS } from "@/lib/utils";
 import type { Category, ContactMessage, Order, OrderStatus, Product } from "@/lib/types";
@@ -33,6 +34,13 @@ const card = "rounded-xl border border-[var(--a-border)] bg-[var(--a-card)] p-5"
 const input = "min-h-11 w-full rounded-lg border border-[var(--a-border)] bg-[var(--a-card)] px-3.5 py-2.5 text-sm text-[var(--a-text)] outline-none placeholder:text-[var(--a-muted)] focus:border-[#176B52]";
 const gold = "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0B3D2E] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#176B52] disabled:cursor-not-allowed disabled:opacity-50";
 const ghost = "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-[var(--a-border)] bg-[var(--a-card)] px-4 py-2 text-xs font-semibold text-[var(--a-text)] transition hover:bg-[var(--a-soft)] disabled:cursor-not-allowed disabled:opacity-40";
+/** Selected pill/chip: theme vars, so it stays high-contrast in dark too. */
+const selectedChip = "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg bg-[var(--a-text)] px-4 py-2 text-xs font-semibold text-[var(--a-bg)] transition";
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** Unknown/legacy statuses must render as words, never blank. */
+const statusLabel = (s: string) => ORDER_STATUS_LABELS[s as OrderStatus] ?? (s ? s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Unknown");
+/** Drop malformed line items instead of crashing on them. */
+const validItems = (o: Order) => (Array.isArray(o.items) ? o.items : []).filter((i) => i && typeof i.slug === "string" && i.slug && Number.isFinite(i.qty));
 
 async function api(path: string, init?: RequestInit) {
   const res = await fetch(path, { ...init, headers: init?.body instanceof FormData ? undefined : { "Content-Type": "application/json" } });
@@ -52,7 +60,10 @@ export default function AdminPage() {
       <p className="mt-3 text-sm leading-relaxed text-[var(--a-muted)]">
         {user ? "This account is not an admin. Admin access is granted by database role, not a shared password." : "Sign in with an admin Google account to run the store."}
       </p>
-      {!user && <button className={`${gold} mt-6`} onClick={() => signIn("/admin")}>Sign in with Google</button>}
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+        <button className={gold} onClick={() => signIn("/admin")}>Sign in with Google</button>
+        {user && <button className={ghost} onClick={() => signOut()}>Sign out</button>}
+      </div>
     </div></Shell>
   );
   return <Dashboard onLogout={async () => { await signOut(); setAuthed(false); }} />;
@@ -78,7 +89,7 @@ function ThemeToggle() {
   const { choice, setChoice } = useContext(ThemeCtx);
   return <div className="flex rounded-lg border border-[var(--a-border)] bg-[var(--a-soft)] p-1" role="group" aria-label="Colour theme">
     {(["light", "system", "dark"] as ThemeChoice[]).map((t) => <button key={t} aria-pressed={choice === t} onClick={() => setChoice(t)}
-      className={`min-h-9 cursor-pointer rounded-md px-3 text-xs font-semibold capitalize transition ${choice === t ? "bg-[#1C1917] text-white" : "text-[var(--a-muted)] hover:text-[var(--a-text)]"}`}>{t}</button>)}
+      className={`min-h-9 cursor-pointer rounded-md px-3 text-xs font-semibold capitalize transition ${choice === t ? "bg-[var(--a-text)] text-[var(--a-bg)]" : "text-[var(--a-muted)] hover:text-[var(--a-text)]"}`}>{t}</button>)}
   </div>;
 }
 
@@ -87,30 +98,82 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [d, setD] = useState<Data>({ orders: [], products: [], contacts: [], users: [], reviews: [], content: null, me: null });
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadErrors, setLoadErrors] = useState<string[]>([]);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  // Orders search/filter/open row live here so the topbar search, bell and
+  // Overview "Manage order" can drive the Orders tab for real.
+  const [orderQ, setOrderQ] = useState("");
+  const [orderStatus, setOrderStatus] = useState("all");
+  const [openOrder, setOpenOrder] = useState("");
+  const [startNewProduct, setStartNewProduct] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); searchRef.current?.focus(); searchRef.current?.select(); }
+    };
+    window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const reload = useCallback(async () => {
-    const [o, p, c, panel] = await Promise.all([api("/api/admin/orders"), api("/api/admin/products"), api("/api/admin/contacts"), api("/api/admin/panel")]);
-    setD({
-      orders: (o.data.orders as Order[]) ?? [], products: (p.data.products as Product[]) ?? [],
-      contacts: (c.data.contacts as ContactMessage[]) ?? [], users: (panel.data.users as AdminUser[]) ?? [],
-      reviews: (panel.data.reviews as AdminReview[]) ?? [], content: (panel.data.content as SiteContent) ?? null,
-      me: (panel.data.me as string) ?? null,
-    });
-    setLoading(false);
+    setRefreshing(true);
+    try {
+      const sources = [
+        ["Orders", "/api/admin/orders"], ["Products", "/api/admin/products"],
+        ["Inbox", "/api/admin/contacts"], ["Panel (users, reviews, content)", "/api/admin/panel"],
+      ] as const;
+      const settled = await Promise.allSettled(sources.map(([, path]) => api(path)));
+      const errors: string[] = [];
+      const ok: Array<Record<string, unknown> & { error?: string } | null> = settled.map((r, i) => {
+        const label = sources[i][0];
+        if (r.status === "rejected") { errors.push(`${label} could not be loaded — network error. Check your connection and retry.`); return null; }
+        const { res, data } = r.value;
+        if (res.status === 401 || res.status === 403) {
+          errors.push(`${label}: your session is no longer authorised (${res.status}). Sign out and sign in again with an admin Google account.`);
+          return null;
+        }
+        if (!res.ok) { errors.push(`${label} failed to load (${res.status})${data.error ? `: ${data.error}` : ""}.`); return null; }
+        return data;
+      });
+      const [o, pr, c, panel] = ok;
+      // Merge only what succeeded — a failed source keeps its previous data
+      // instead of silently blanking the panel.
+      setD((prev) => ({
+        orders: o ? ((o.orders as Order[]) ?? []) : prev.orders,
+        products: pr ? ((pr.products as Product[]) ?? []) : prev.products,
+        contacts: c ? ((c.contacts as ContactMessage[]) ?? []) : prev.contacts,
+        users: panel ? ((panel.users as AdminUser[]) ?? []) : prev.users,
+        reviews: panel ? ((panel.reviews as AdminReview[]) ?? []) : prev.reviews,
+        content: panel ? ((panel.content as SiteContent) ?? null) : prev.content,
+        me: panel ? ((panel.me as string) ?? null) : prev.me,
+      }));
+      if (panel) setWarnings(Array.isArray(panel.warnings) ? panel.warnings.filter((w): w is string => typeof w === "string" && Boolean(w)) : []);
+      setLoadErrors(errors);
+    } catch {
+      setLoadErrors(["Store data could not be loaded — network error. Check your connection and retry."]);
+    } finally { setLoading(false); setRefreshing(false); }
   }, []);
   useEffect(() => { Promise.resolve().then(reload); }, [reload]);
   /** Run a mutation, surface its real result, then refetch truth. */
   const act = useCallback(async (run: () => Promise<{ res: Response; data: { error?: string } }>, done = "Saved.") => {
-    const { res, data } = await run();
-    setMsg(res.ok ? done : data.error || "Something failed.");
-    if (res.ok) await reload();
-    return res.ok;
+    try {
+      const { res, data } = await run();
+      setMsg(res.ok ? done
+        : res.status === 401 || res.status === 403
+          ? `Not authorised (${res.status}) — sign out and sign in again with an admin Google account.`
+          : data.error || "Something failed.");
+      if (res.ok) await reload();
+      return res.ok;
+    } catch {
+      setMsg("Network error — nothing was saved. Check your connection and try again.");
+      return false;
+    }
   }, [reload]);
   const pending = d.orders.filter((o) => o.status === "pending").length;
   const unread = d.contacts.filter((c) => !c.reply).length;
 
   return (
     <Shell><div className="flex min-h-screen flex-col lg:flex-row">
-      <aside className="shrink-0 bg-[#0B3D2E] p-4 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[244px] lg:flex-col">
+      <aside className="shrink-0 bg-[#0B3D2E] p-4 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[244px] lg:flex-col lg:overflow-y-auto">
         <div className="flex items-center gap-3">
           <BrandLogo className="h-12 w-12 ring-2 ring-[#D6D3D1]" sizes="48px" />
           <div><p className="text-lg font-bold text-white">TeaRX</p>
@@ -121,7 +184,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             <p className="mb-1 mt-4 hidden px-3 text-[11px] font-semibold uppercase tracking-widest text-emerald-100/50 lg:block">{group}</p>
             {TABS.filter((t) => t.group === group).map((t) => { const Icon = t.icon; return (
               <button key={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id ? "page" : undefined}
-                className={`relative flex min-h-11 w-full shrink-0 cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${tab === t.id ? "bg-white/10 font-semibold text-white before:absolute before:left-0 before:h-5 before:w-0.5 before:bg-[#D9A441]" : "text-emerald-50/75 hover:bg-white/5 hover:text-white"}`}>
+                className={`relative flex min-h-11 w-auto shrink-0 cursor-pointer items-center gap-3 whitespace-nowrap lg:w-full rounded-lg px-3 py-2.5 text-left text-sm transition ${tab === t.id ? "bg-white/10 font-semibold text-white before:absolute before:left-0 before:h-5 before:w-0.5 before:bg-[#D9A441]" : "text-emerald-50/75 hover:bg-white/5 hover:text-white"}`}>
                 <Icon size={17} aria-hidden />{t.label}
                 {t.id === "orders" && pending > 0 && <Badge n={pending} />}
                 {t.id === "contacts" && unread > 0 && <Badge n={unread} />}
@@ -137,21 +200,51 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       </aside>
       <div className="min-w-0 flex-1">
         <div className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center gap-3 border-b border-[var(--a-border)] bg-[var(--a-card)] px-4 py-2 sm:px-8">
-          <p className="text-sm text-[var(--a-muted)]">TeaRX <span aria-hidden>/</span> <b className="text-[var(--a-text)]">{TABS.find((t) => t.id === tab)?.label}</b></p>
-          <button onClick={() => setTab("orders")} className="hidden min-h-11 min-w-56 cursor-pointer items-center gap-2 rounded-lg border border-[var(--a-border)] px-3 text-sm text-[var(--a-muted)] md:flex"><Search size={16} aria-hidden /> Search orders, products…</button>
-          <span className="ml-auto flex items-center gap-3"><ThemeToggle /><span className="relative" aria-label={`${pending + unread} items need attention`}><Bell size={18} />{(pending + unread) > 0 && <i className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-[#A16207]" />}</span></span>
+          <p className="text-sm text-[var(--a-muted)]"><Link href="/" className="font-semibold hover:text-[var(--a-text)] hover:underline">TeaRX</Link> <span aria-hidden>/</span> <b className="text-[var(--a-text)]">{TABS.find((t) => t.id === tab)?.label}</b></p>
+          <label className="relative min-w-44 flex-1 sm:max-w-72">
+            <span className="sr-only">Search orders</span>
+            <Search size={16} className="absolute left-3 top-3.5 text-[var(--a-muted)]" aria-hidden />
+            <input ref={searchRef} className={`${input} pl-9 pr-12`} placeholder="Search orders…" value={orderQ}
+              onChange={(e) => { setOrderQ(e.target.value); setTab("orders"); }} />
+            <kbd className="absolute right-3 top-3 hidden rounded border border-[var(--a-border)] px-1.5 text-[10px] text-[var(--a-muted)] sm:block" aria-hidden>Ctrl K</kbd>
+          </label>
+          <span className="ml-auto flex items-center gap-3">
+            <button className={ghost} disabled={refreshing} onClick={() => reload()} aria-label="Refresh store data">
+              <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} aria-hidden /> <span className="ml-1.5 hidden sm:inline">{refreshing ? "Refreshing…" : "Refresh"}</span></button>
+            <ThemeToggle />
+            <button className="relative flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg hover:bg-[var(--a-soft)]"
+              aria-label={pending > 0 ? `${pending} pending orders, ${unread} unread messages — view pending orders` : `${unread} unread messages — view inbox`}
+              onClick={() => { if (pending > 0) { setOrderQ(""); setOrderStatus("pending"); setTab("orders"); } else setTab("contacts"); }}>
+              <Bell size={18} aria-hidden />
+              {(pending + unread) > 0 && <span className="absolute -right-0.5 -top-0.5 rounded-full bg-[#A16207] px-1.5 py-0.5 text-[10px] font-black leading-none text-white">{pending + unread}</span>}
+            </button>
+          </span>
         </div>
       <main className="mx-auto max-w-[1280px] p-4 sm:p-8">
-        {msg && <button onClick={() => setMsg("")} className="mb-5 block w-full rounded-lg border border-[var(--a-border)] bg-[var(--a-soft)] px-4 py-3 text-left text-sm text-[var(--a-text)]">{msg} <span className="float-right opacity-60">✕</span></button>}
+        {msg && <div role="status" className="fixed bottom-5 right-5 z-50 flex max-w-sm items-start gap-3 rounded-xl border border-[var(--a-border)] bg-[var(--a-card)] px-4 py-3 text-sm text-[var(--a-text)] shadow-2xl">
+          <span>{msg}</span>
+          <button onClick={() => setMsg("")} aria-label="Dismiss message" className="shrink-0 cursor-pointer opacity-60 hover:opacity-100">✕</button></div>}
+        {loadErrors.length > 0 && <div role="alert" className="mb-5 rounded-xl border border-[#DC2626]/40 bg-[#DC2626]/10 px-4 py-3 text-sm text-[var(--a-text)]">
+          <p className="font-semibold">Some store data did not load — what you see may be incomplete or out of date.</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">{loadErrors.map((e) => <li key={e}>{e}</li>)}</ul>
+          <button className={`${ghost} mt-3`} disabled={refreshing} onClick={() => reload()}>{refreshing ? "Retrying…" : "Retry"}</button></div>}
+        {warnings.length > 0 && <div role="alert" className="mb-5 rounded-xl border border-[#A16207]/40 bg-[#A16207]/10 px-4 py-3 text-sm text-[var(--a-text)]">
+          <ul className="list-disc space-y-0.5 pl-5">{warnings.map((w) => <li key={w}>{w}</li>)}</ul></div>}
         {loading ? <p className="p-10 text-[var(--a-muted)]">Loading store data…</p> : <>
-          {tab === "overview" && <Overview d={d} go={setTab} />}
-          {tab === "orders" && <Orders d={d} act={act} />}
-          {tab === "products" && <Products d={d} act={act} />}
+          {tab === "overview" && <Overview d={d} go={setTab}
+            onAddProduct={() => { setStartNewProduct(true); setTab("products"); }}
+            onManageOrder={(id) => { setOrderQ(id); setOrderStatus("all"); setOpenOrder(id); setTab("orders"); }} />}
+          {tab === "orders" && <Orders d={d} act={act} q={orderQ} setQ={setOrderQ} status={orderStatus} setStatus={setOrderStatus} open={openOrder} setOpen={setOpenOrder} />}
+          {tab === "products" && <Products d={d} act={act} notify={setMsg} startNew={startNewProduct} onStartNewConsumed={() => setStartNewProduct(false)} />}
           {tab === "users" && <Users d={d} act={act} />}
           {tab === "reviews" && <Reviews d={d} act={act} />}
           {tab === "contacts" && <Contacts d={d} act={act} />}
-          {tab === "content" && d.content && <ContentEditor key={Object.values(d.content).join("|")} content={d.content} act={act} groups={["Home hero", "About", "Process", "Help", "Footer"]} title="Site content" blurb="Edit the live site's words. Blank-safe: anything unset falls back to the shipped text." />}
-          {tab === "settings" && d.content && <Settings key={Object.values(d.content).join("|")} d={d} act={act} />}
+          {tab === "content" && (d.content
+            ? <ContentEditor content={d.content} act={act} groups={["Home hero", "About", "Process", "Help", "Footer"]} title="Site content" blurb="Edit the live site's words. Blank-safe: anything unset falls back to the shipped text." />
+            : <ContentUnavailable title="Site content" retry={reload} refreshing={refreshing} />)}
+          {tab === "settings" && (d.content
+            ? <Settings d={d} act={act} />
+            : <ContentUnavailable title="Settings" retry={reload} refreshing={refreshing} />)}
         </>}
       </main></div>
     </div></Shell>
@@ -176,14 +269,22 @@ function Bars({ rows }: { rows: Array<{ label: string; value: number; note?: str
   ))}</div>;
 }
 
-function Overview({ d, go }: { d: Data; go: (t: Tab) => void }) {
+function ContentUnavailable({ title, retry, refreshing }: { title: string; retry: () => void; refreshing: boolean }) {
+  return <><H title={title} />
+    <div className={card}>
+      <p className="text-sm text-[var(--a-muted)]">Site content could not be loaded, so there is nothing safe to edit here yet — the live site keeps serving its current text. Retry, and if it keeps failing sign out and sign in again.</p>
+      <button className={`${gold} mt-4`} disabled={refreshing} onClick={retry}>{refreshing ? "Retrying…" : "Retry"}</button>
+    </div></>;
+}
+
+function Overview({ d, go, onAddProduct, onManageOrder }: { d: Data; go: (t: Tab) => void; onAddProduct: () => void; onManageOrder: (id: string) => void }) {
   const [days, setDays] = useState(0); // 0 = all time
   const [now] = useState(() => Date.now());
   const [filter, setFilter] = useState("all"); const [selectedId, setSelectedId] = useState(""); const [q, setQ] = useState("");
   const orders = useMemo(() => days ? d.orders.filter((o) => now - new Date(o.createdAt).getTime() <= days * 864e5) : d.orders, [d.orders, days, now]);
   const live = orders.filter((o) => o.status !== "cancelled");
   const units = new Map<string, { qty: number; amount: number }>();
-  for (const o of live) for (const i of o.items ?? []) {
+  for (const o of live) for (const i of validItems(o)) {
     const price = d.products.find((p) => p.slug === i.slug)?.price ?? 0;
     const u = units.get(i.slug) ?? { qty: 0, amount: 0 };
     u.qty += i.qty; u.amount += i.qty * price; units.set(i.slug, u);
@@ -212,21 +313,17 @@ function Overview({ d, go }: { d: Data; go: (t: Tab) => void }) {
   return <>
     <div className="flex flex-wrap items-start justify-between gap-4">
       <H title="Overview" blurb="Your store at a glance — real orders, real rupees." />
-      <div className="flex flex-wrap gap-1.5"><button className={gold} onClick={() => go("products")}><Plus size={16} aria-hidden /> Add product</button>{[[0, "All time"], [7, "7d"], [30, "30d"], [90, "90d"]].map(([n, l]) => (
-        <button key={l} onClick={() => setDays(Number(n))} className={days === n ? gold : ghost}>{l}</button>))}</div>
-    </div>
-    <div className={`${card} mb-4 flex flex-wrap items-center gap-2 !p-3`}>
-      <label className="relative min-w-52 flex-1"><span className="sr-only">Filter orders</span><Search size={16} className="absolute left-3 top-3.5 text-[var(--a-muted)]" aria-hidden /><input className={`${input} pl-9`} placeholder="Filter orders…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-      {["all", ...STATUSES, "cod"].map((f) => <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)} className={filter === f ? "min-h-11 cursor-pointer rounded-full bg-[#1C1917] px-4 text-xs font-semibold text-white" : `${ghost} !rounded-full`}>{f === "all" ? "All" : f === "cod" ? "COD" : ORDER_STATUS_LABELS[f as OrderStatus]}</button>)}
+      <div className="flex flex-wrap gap-1.5"><button className={gold} onClick={onAddProduct}><Plus size={16} aria-hidden /> Add product</button>{[[0, "All time"], [7, "7d"], [30, "30d"], [90, "90d"]].map(([n, l]) => (
+        <button key={l} onClick={() => setDays(Number(n))} className={days === n ? selectedChip : ghost}>{l}</button>))}</div>
     </div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {kpis.map(([l, v, s]) => <div key={l} className={card}>
         <p className="text-sm font-medium text-[var(--a-muted)]">{l}</p>
         <p className="mt-2 text-3xl font-bold tracking-tight text-[var(--a-text)]">{v}</p><p className="mt-1 text-xs text-[var(--a-muted)]">{s}</p></div>)}
     </div>
-    <p className="mt-3 text-sm text-[var(--a-muted)]">{d.users.length} customers · {d.users.filter((u) => u.role === "admin").length} admins · {d.reviews.length} reviews ({avgRating} average) · {d.products.length} products{out.length ? ` · ${out.length} out of stock` : " · all in stock"}</p>
+    <p className="mt-3 text-sm text-[var(--a-muted)]">{d.users.filter((u) => u.role !== "admin").length} customers · {d.users.filter((u) => u.role === "admin").length} admins · {d.reviews.length} reviews ({avgRating} average) · {d.products.length} products{out.length ? ` · ${out.length} out of stock` : " · all in stock"}</p>
     <div className={`${card} mt-4`}>
-      <h2 className="font-sans text-lg font-bold text-[var(--a-text)]">Revenue</h2><p className="mb-4 text-xs text-[var(--a-muted)]">Last 14 days</p>
+      <h2 className="font-sans text-lg font-bold text-[var(--a-text)]">Revenue</h2><p className="mb-4 text-xs text-[var(--a-muted)]">Last 14 days — always the last 14 days, whatever date range is selected above</p>
       <svg viewBox="0 0 700 180" className="w-full" role="img" aria-label={`Daily revenue, last 14 days, total ${formatINR(series.reduce((a, x) => a + x.total, 0))}`}>
         {[30, 70, 110, 150].map((y) => <line key={y} x1="24" x2="680" y1={y} y2={y} stroke="var(--a-border)" strokeWidth="1" />)}
         <polyline points={points} fill="none" stroke="#176B52" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
@@ -252,64 +349,120 @@ function Overview({ d, go }: { d: Data; go: (t: Tab) => void }) {
       <div className={`${card} overflow-x-auto`}>
         <div className="mb-3 flex items-center justify-between"><div><h2 className="font-bold">Orders</h2><p className="text-xs text-[var(--a-muted)]">{pendingCount} waiting · click a row for details</p></div>
         <button className={ghost} onClick={() => go("orders")}>View all orders</button></div>
+        <p className="mb-2 text-xs text-[var(--a-muted)]">Search and chips filter this table only — the KPIs and charts above follow the date range.</p>
+    <div className={"mb-3 flex flex-wrap items-center gap-2"}>
+      <label className="relative min-w-52 flex-1"><span className="sr-only">Filter this orders table only</span><Search size={16} className="absolute left-3 top-3.5 text-[var(--a-muted)]" aria-hidden /><input className={`${input} pl-9`} placeholder="Filter this orders table…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+      {["all", ...STATUSES, "cod"].map((f) => <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)} className={filter === f ? `${selectedChip} !rounded-full` : `${ghost} !rounded-full`}>{f === "all" ? "All" : f === "cod" ? "COD" : ORDER_STATUS_LABELS[f as OrderStatus]}</button>)}
+    </div>
         <table className="w-full min-w-[560px] text-left text-sm"><thead><tr className="border-y border-[var(--a-border)] text-[11px] uppercase tracking-wider text-[var(--a-muted)]"><th className="py-3">Order</th><th>Customer</th><th>Status</th><th>Payment</th><th className="text-right">Amount</th></tr></thead>
         <tbody>{shown.map((o) => <tr key={o.id} onClick={() => setSelectedId(o.id)} className={`cursor-pointer border-b border-[var(--a-border)] hover:bg-[var(--a-soft)] ${selected?.id === o.id ? "bg-[var(--a-soft)] shadow-[inset_2px_0_#A16207]" : ""}`}>
           <td className="py-3 pr-3"><b className="font-mono text-xs">{o.id}</b><br /><span className="text-xs text-[var(--a-muted)]">{formatShortDate(o.createdAt)}</span></td>
-          <td>{o.customer?.name || "—"}</td><td><span className="rounded-full bg-[var(--a-soft)] px-2.5 py-1 text-xs font-semibold">● {ORDER_STATUS_LABELS[o.status]}</span></td>
+          <td>{o.customer?.name || "—"}</td><td><span className="rounded-full bg-[var(--a-soft)] px-2.5 py-1 text-xs font-semibold">● {statusLabel(o.status)}</span></td>
           <td>{payOf(o) === "cod" ? "COD" : "Card"}</td><td className="text-right font-bold">{formatINR(o.subtotal)}</td></tr>)}</tbody></table>
         {!shown.length && <p className="py-4 text-sm text-[var(--a-muted)]">No orders match this filter.</p>}
       </div>
       <aside className={card} aria-label="Selected order details">
         {selected ? <><p className="font-mono text-sm font-bold">{selected.id}</p>
-          <p className="mt-1 text-xs text-[var(--a-muted)]">{formatShortDate(selected.createdAt)} · {ORDER_STATUS_LABELS[selected.status]}</p>
+          <p className="mt-1 text-xs text-[var(--a-muted)]">{formatShortDate(selected.createdAt)} · {statusLabel(selected.status)}</p>
           <dl className="mt-4 space-y-3 text-sm">
-            {[["Customer", selected.customer?.name || "—"], ["Items", (selected.items ?? []).map((i) => `${nameOf(i.slug)} × ${i.qty}`).join(", ") || "—"],
+            {[["Customer", selected.customer?.name || "—"], ["Items", validItems(selected).map((i) => `${nameOf(i.slug)} × ${i.qty}`).join(", ") || "—"],
               ["Payment", payOf(selected) === "cod" ? "Cash on delivery" : "Card"], ["City", [selected.customer?.city, selected.customer?.state].filter(Boolean).join(", ") || "—"]].map(([k, v]) =>
               <div key={k} className="flex justify-between gap-4 border-b border-[var(--a-border)] pb-3"><dt className="text-[var(--a-muted)]">{k}</dt><dd className="text-right font-semibold">{v}</dd></div>)}
           </dl>
           <p className="mt-4 flex justify-between"><span className="text-sm text-[var(--a-muted)]">Total</span><b className="text-lg">{formatINR(selected.subtotal)}</b></p>
-          <button className={`${gold} mt-4 w-full`} onClick={() => go("orders")}>Manage order</button></>
+          <button className={`${gold} mt-4 w-full`} onClick={() => onManageOrder(selected.id)}>Manage order</button></>
         : <p className="text-sm text-[var(--a-muted)]">Select an order to see details.</p>}
       </aside>
     </div>
   </>;
 }
 
-function Orders({ d, act }: { d: Data; act: Act }) {
-  const [q, setQ] = useState(""); const [status, setStatus] = useState("all"); const [open, setOpen] = useState("");
+function Orders({ d, act, q, setQ, status, setStatus, open, setOpen }: {
+  d: Data; act: Act; q: string; setQ: (v: string) => void;
+  status: string; setStatus: (v: string) => void; open: string; setOpen: (v: string) => void;
+}) {
+  // Optimistic, per-order edits: the control shows what you picked while it
+  // saves (disabled), then settles on the refetched truth — or reverts with
+  // the error toast. No silent snap-back.
+  const [pendingStatus, setPendingStatus] = useState<Record<string, string>>({});
+  const [dateEdits, setDateEdits] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState("");
   const list = d.orders.filter((o) => (status === "all" || o.status === status) &&
     `${o.id} ${o.customer?.name} ${o.customer?.email} ${o.customer?.phone} ${o.customer?.city}`.toLowerCase().includes(q.toLowerCase()));
+  const clearKey = (set: typeof setPendingStatus, id: string) =>
+    set((m) => { const next = { ...m }; delete next[id]; return next; });
+  const changeStatus = async (o: Order, next: string) => {
+    setPendingStatus((m) => ({ ...m, [o.id]: next })); setSaving(o.id);
+    const wouldVanish = status !== "all" && status !== next;
+    try {
+      const ok = await act(() => post("/api/admin", { action: "order:status", id: o.id, status: next }),
+        wouldVanish ? `Order moved to ${statusLabel(next)} — filter cleared so it stays in view.` : "Order status updated.");
+      // Keep the open order visible instead of letting the row vanish.
+      if (ok && wouldVanish) setStatus("all");
+    } finally { clearKey(setPendingStatus, o.id); setSaving(""); }
+  };
+  const saveDate = async (o: Order, date: string | null) => {
+    setDateEdits((m) => ({ ...m, [o.id]: date ?? "" })); setSaving(o.id);
+    const wouldVanish = Boolean(date) && status !== "all" && status !== "in_transit";
+    try {
+      const ok = await act(() => post("/api/admin", { action: "order:delivery-date", id: o.id, date }),
+        date ? (wouldVanish ? "Delivery date set — order moved to In Transit, filter cleared so it stays in view." : "Delivery date set.")
+             : "Delivery date cleared.");
+      if (ok && wouldVanish) setStatus("all");
+    } finally { clearKey(setDateEdits, o.id); setSaving(""); }
+  };
+  const exportCsv = () => {
+    const esc = (v: unknown) => {
+      let t = String(v ?? "");
+      if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; // no spreadsheet formula injection
+      return `"${t.replace(/"/g, '""')}"`;
+    };
+    const rows = [["Order", "Date", "Customer", "Email", "Phone", "Address", "City", "State", "Pincode", "Status", "Payment", "Items", "Total (INR)", "Delivery date"],
+      ...list.map((o) => [o.id, o.createdAt, o.customer?.name, o.customer?.email, o.customer?.phone, o.customer?.address,
+        o.customer?.city, o.customer?.state, o.customer?.pincode, statusLabel(o.status), payOf(o) === "cod" ? "COD" : "Card",
+        validItems(o).map((i) => `${d.products.find((x) => x.slug === i.slug)?.name ?? i.slug} x ${i.qty}`).join("; "),
+        o.subtotal, o.deliveryDate?.slice(0, 10) ?? ""])];
+    const url = URL.createObjectURL(new Blob([rows.map((r) => r.map(esc).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a"); a.href = url; a.download = "tearx-orders.csv"; a.click();
+    URL.revokeObjectURL(url);
+  };
   return <>
     <H title="Orders" blurb="Search, inspect, approve, ship. Status and delivery date write straight to the database." />
     <div className="mb-4 flex flex-wrap gap-2">
       <input className={`${input} max-w-sm`} placeholder="Search id, name, email, phone, city…" value={q} onChange={(e) => setQ(e.target.value)} />
-      {["all", ...STATUSES].map((s) => <button key={s} onClick={() => setStatus(s)} className={status === s ? gold : ghost}>
+      {["all", ...STATUSES].map((s) => <button key={s} onClick={() => setStatus(s)} className={status === s ? selectedChip : ghost}>
         {s === "all" ? `All (${d.orders.length})` : ORDER_STATUS_LABELS[s as OrderStatus]}</button>)}
+      <button className={`${ghost} ml-auto`} disabled={!list.length} onClick={exportCsv}>Export CSV ({list.length})</button>
     </div>
     <div className="space-y-3">{list.map((o) => (
       <div key={o.id} className={card}>
         <button className="flex w-full flex-wrap items-center gap-3 text-left" onClick={() => setOpen(open === o.id ? "" : o.id)}>
           <span className="font-mono text-xs text-[var(--a-accent)]">{o.id}</span>
           <span className="font-semibold text-[var(--a-text)]">{o.customer?.name || "Customer"}</span>
-          <span className="text-xs text-[var(--a-muted)]">{formatShortDate(o.createdAt)} · {payOf(o).toUpperCase()} · {(o.items ?? []).reduce((s, i) => s + i.qty, 0)} items</span>
-          <span className="ml-auto rounded-full bg-[#FEF3C7] px-3 py-1 text-xs font-bold text-[var(--a-accent)]">{ORDER_STATUS_LABELS[o.status]}</span>
+          <span className="text-xs text-[var(--a-muted)]">{formatShortDate(o.createdAt)} · {payOf(o).toUpperCase()} · {validItems(o).reduce((s, i) => s + i.qty, 0)} items</span>
+          <span className="ml-auto rounded-full bg-[#FEF3C7] px-3 py-1 text-xs font-bold text-[#92400E]">{statusLabel(pendingStatus[o.id] ?? o.status)}</span>
           <span className="font-sans text-lg font-black text-[var(--a-text)]">{formatINR(o.subtotal)}</span>
         </button>
         {open === o.id && <div className="mt-4 grid gap-5 border-t border-[var(--a-border)] pt-4 text-sm md:grid-cols-3">
           <div><p className="mb-2 text-[10px] uppercase tracking-widest text-[var(--a-muted)]">Items</p>
-            {(o.items ?? []).map((i) => { const p = d.products.find((x) => x.slug === i.slug); return (
-              <p key={i.slug} className="py-1 text-[var(--a-muted)]">{i.qty} × {p?.name ?? i.slug}{p ? <span className="text-[var(--a-muted)]"> · {formatINR(p.price * i.qty)}</span> : ""}</p>); })}
+            {validItems(o).map((i, n) => { const p = d.products.find((x) => x.slug === i.slug); return (
+              <p key={`${i.slug}-${n}`} className="py-1 text-[var(--a-muted)]">{i.qty} × {p?.name ?? i.slug}{p ? <span className="text-[var(--a-muted)]"> · {formatINR(p.price * i.qty)}</span> : ""}</p>); })}
             <p className="mt-2 font-bold text-[var(--a-accent)]">Total {formatINR(o.subtotal)} · {payOf(o) === "cod" ? "Cash on Delivery" : "Card"}</p></div>
           <div className="text-[var(--a-muted)]"><p className="mb-2 text-[10px] uppercase tracking-widest text-[var(--a-muted)]">Customer</p>
             <p className="font-semibold text-[var(--a-text)]">{o.customer?.name}</p><p>{o.customer?.email}</p><p>{o.customer?.phone}</p>
-            <p className="mt-1">{o.customer?.address}, {o.customer?.city}, {o.customer?.state} {o.customer?.pincode}</p>
+            <p className="mt-1">{[o.customer?.address, o.customer?.city, [o.customer?.state, o.customer?.pincode].filter(Boolean).join(" ")].filter(Boolean).join(", ")}</p>
             {o.userId && <p className="mt-1 text-xs text-[var(--a-muted)]">Account {o.userId}</p>}</div>
           <div><p className="mb-2 text-[10px] uppercase tracking-widest text-[var(--a-muted)]">Fulfilment</p>
-            <select className={input} value={o.status} onChange={(e) => act(() => post("/api/admin", { action: "order:status", id: o.id, status: e.target.value }), "Order status updated.")}>
-              {STATUSES.map((s) => <option key={s} value={s} >{ORDER_STATUS_LABELS[s]}</option>)}</select>
+            <select className={input} value={pendingStatus[o.id] ?? o.status} disabled={saving === o.id}
+              onChange={(e) => changeStatus(o, e.target.value)}>
+              {!STATUSES.includes(o.status) && <option value={o.status}>{statusLabel(o.status)}</option>}
+              {STATUSES.map((s) => <option key={s} value={s}>{ORDER_STATUS_LABELS[s]}</option>)}</select>
+            {saving === o.id && <p className="mt-1.5 text-xs text-[var(--a-muted)]">Saving…</p>}
             <label className="mt-3 block text-xs text-[var(--a-muted)]">Delivery date (setting it marks In Transit)
-              <input type="date" className={`${input} mt-1`} defaultValue={o.deliveryDate?.slice(0, 10) ?? ""}
-                onChange={(e) => e.target.value && act(() => post("/api/admin", { action: "order:delivery-date", id: o.id, date: e.target.value }), "Delivery date set.")} /></label>
+              <input type="date" className={`${input} mt-1`} disabled={saving === o.id}
+                value={dateEdits[o.id] ?? o.deliveryDate?.slice(0, 10) ?? ""}
+                onChange={(e) => { if (e.target.value) saveDate(o, e.target.value); }} /></label>
+            {(dateEdits[o.id] ?? o.deliveryDate) && <button className={`${ghost} mt-2`} disabled={saving === o.id} onClick={() => saveDate(o, null)}>Clear date</button>}
           </div>
         </div>}
       </div>))}
@@ -320,53 +473,96 @@ function Orders({ d, act }: { d: Data; act: Act }) {
 
 const EMPTY = { slug: "", name: "", category: "decor" as Category, price: "", shortDescription: "", description: "", image: "", impact: "", inStock: true, featured: false, related: "" };
 
-function Products({ d, act }: { d: Data; act: Act }) {
-  const [form, setForm] = useState<typeof EMPTY | null>(null);
+function Products({ d, act, notify, startNew, onStartNewConsumed }: {
+  d: Data; act: Act; notify: (m: string) => void; startNew: boolean; onStartNewConsumed: () => void;
+}) {
+  const [form, setForm] = useState<typeof EMPTY | null>(startNew ? { ...EMPTY } : null);
   const [editing, setEditing] = useState("");
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [q, setQ] = useState("");
+  const [formNonce, setFormNonce] = useState(startNew ? 1 : 0);
+  const formRef = useRef<HTMLFormElement>(null);
+  const slugRef = useRef("");
+  useEffect(() => { slugRef.current = form?.slug.trim().toLowerCase() ?? ""; }, [form?.slug]);
+  useEffect(() => { if (startNew) onStartNewConsumed(); }, [startNew, onStartNewConsumed]);
+  // Edit/New (wherever clicked from) brings the form to you and focuses it.
+  useEffect(() => {
+    if (!formNonce) return;
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    formRef.current?.querySelector<HTMLElement>("input:not([disabled]), select, textarea")?.focus({ preventScroll: true });
+  }, [formNonce]);
   const set = (k: keyof typeof EMPTY, v: string | boolean) => setForm((f) => f && { ...f, [k]: v });
   const edit = (p?: Product) => { setEditing(p?.slug ?? ""); setForm(p ? {
     slug: p.slug, name: p.name, category: p.category, price: String(p.price), shortDescription: p.shortDescription ?? "",
     description: p.description ?? "", image: p.image ?? "", impact: p.impact ?? "", inStock: p.inStock,
-    featured: Boolean(p.featured), related: (p.related ?? []).join(", ") } : { ...EMPTY }); };
-  const upload = async (file?: File) => {
-    if (!file || !form) return;
-    const fd = new FormData(); fd.append("file", file); fd.append("slug", form.slug);
-    const { res, data } = await api("/api/admin/upload-image", { method: "POST", body: fd });
-    if (res.ok && data.url) set("image", String(data.url)); else alert(data.error || "Upload failed — slug is required first.");
+    featured: Boolean(p.featured), related: (p.related ?? []).join(", ") } : { ...EMPTY }); setFormNonce((n) => n + 1); };
+  const slug = form?.slug.trim().toLowerCase() ?? "";
+  const slugValid = SLUG_RE.test(slug);
+  const duplicate = Boolean(form && !editing && slug && d.products.some((p) => p.slug === slug));
+  const upload = async (inputEl: HTMLInputElement) => {
+    const file = inputEl.files?.[0];
+    if (!file || !form || !slugValid) { inputEl.value = ""; return; }
+    const forSlug = slug;
+    setUploading(true);
+    try {
+      const fd = new FormData(); fd.append("file", file); fd.append("slug", forSlug);
+      const { res, data } = await api("/api/admin/upload-image", { method: "POST", body: fd });
+      if (slugRef.current !== forSlug) { notify("Upload finished for a slug you have since changed — ignored, nothing was attached."); return; }
+      if (res.ok && data.url) { set("image", String(data.url)); notify("Image uploaded — save the product to publish it."); }
+      else notify(data.error || "Upload failed.");
+    } catch {
+      notify("Upload failed — network error. Check your connection and try again.");
+    } finally { setUploading(false); inputEl.value = ""; } // same file can be re-selected
   };
   const save = async () => {
-    if (!form) return; setBusy(true);
-    const ok = await act(() => post("/api/admin", { action: "product:upsert", product: {
-      ...form, price: Number(form.price), related: form.related.split(",").map((s) => s.trim()).filter(Boolean) } }), "Product saved.");
-    setBusy(false); if (ok) setForm(null);
+    if (!form) return;
+    if (duplicate) { notify(`Slug "${slug}" already exists — edit that product instead, or pick a different slug. Nothing was overwritten.`); return; }
+    setBusy(true);
+    try {
+      const ok = await act(() => post("/api/admin", { action: "product:upsert", ...(editing ? {} : { create: true }), product: {
+        ...form, slug, price: Number(form.price),
+        related: [...new Set(form.related.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean))] } }), "Product saved.");
+      if (ok) setForm(null);
+    } finally { setBusy(false); }
   };
+  const list = d.products.filter((p) =>
+    `${p.name} ${p.slug} ${p.category} ${categoryLabels[p.category] ?? ""}`.toLowerCase().includes(q.toLowerCase()));
   return <>
     <div className="flex flex-wrap items-start justify-between gap-3">
       <H title="Products" blurb="Full catalogue control — price, stock, image, category, story. Validated server-side." />
       <button className={gold} onClick={() => edit()}>+ New product</button></div>
-    {form && <div className={`${card} mb-5 border-[var(--a-border)]`}>
+    <input className={`${input} mb-4 max-w-sm`} placeholder="Search name, slug, category…" value={q} onChange={(e) => setQ(e.target.value)} />
+    {form && <form ref={formRef} className={`${card} mb-5 scroll-mt-20 border-[var(--a-border)]`} onSubmit={(e) => { e.preventDefault(); save(); }}>
       <h2 className="mb-4 font-sans text-lg font-bold text-[var(--a-text)]">{editing ? `Edit ${editing}` : "New product"}</h2>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="text-xs text-[var(--a-muted)]">Slug<input className={`${input} mt-1`} disabled={Boolean(editing)} value={form.slug} onChange={(e) => set("slug", e.target.value)} placeholder="chai-coaster" /></label>
+        <label className="text-xs text-[var(--a-muted)]">Slug<input className={`${input} mt-1`} disabled={Boolean(editing)} value={form.slug} onChange={(e) => set("slug", e.target.value)} placeholder="chai-coaster" />
+          {!editing && form.slug && !slugValid && <span className="mt-1 block text-[#DC2626]">Lowercase letters, numbers and hyphens only.</span>}
+          {duplicate && <span className="mt-1 block text-[#DC2626]">This slug already exists — edit that product instead.</span>}</label>
         <label className="text-xs text-[var(--a-muted)]">Name<input className={`${input} mt-1`} value={form.name} onChange={(e) => set("name", e.target.value)} /></label>
         <label className="text-xs text-[var(--a-muted)]">Category<select className={`${input} mt-1`} value={form.category} onChange={(e) => set("category", e.target.value)}>
-          {categories.map((c) => <option key={c} value={c} >{categoryLabels[c]}</option>)}</select></label>
+          {(Object.keys(categoryLabels) as Category[]).map((c) => <option key={c} value={c}>{categoryLabels[c]}</option>)}</select></label>
         <label className="text-xs text-[var(--a-muted)]">Price (₹)<input type="number" min="1" className={`${input} mt-1`} value={form.price} onChange={(e) => set("price", e.target.value)} /></label>
         <label className="text-xs text-[var(--a-muted)]">Impact line<input className={`${input} mt-1`} value={form.impact} onChange={(e) => set("impact", e.target.value)} /></label>
         <label className="text-xs text-[var(--a-muted)]">Related slugs (comma separated)<input className={`${input} mt-1`} value={form.related} onChange={(e) => set("related", e.target.value)} /></label>
         <label className="text-xs text-[var(--a-muted)] sm:col-span-2">Image path / uploaded URL<input className={`${input} mt-1`} value={form.image} onChange={(e) => set("image", e.target.value)} placeholder="/products/…" /></label>
-        <label className="text-xs text-[var(--a-muted)]">Or upload<input type="file" accept="image/png,image/jpeg,image/webp" className={`${input} mt-1`} onChange={(e) => upload(e.target.files?.[0])} /></label>
+        <label className="text-xs text-[var(--a-muted)]">Or upload{uploading ? " (uploading…)" : ""}
+          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className={`${input} mt-1`}
+            disabled={!slugValid || uploading} onChange={(e) => upload(e.target)} />
+          {!slugValid && <span className="mt-1 block">Enter a valid slug first to enable upload.</span>}</label>
+        {(form.image.startsWith("/") || form.image.startsWith("https://")) && <div className="sm:col-span-2 lg:col-span-3">
+          <p className="mb-1.5 text-xs text-[var(--a-muted)]">Image preview</p>
+          <Image src={form.image} alt="Product image preview" width={240} height={160} unoptimized className="h-36 w-56 rounded-lg border border-[var(--a-border)] object-cover" /></div>}
         <label className="text-xs text-[var(--a-muted)] sm:col-span-2 lg:col-span-3">Short description<input className={`${input} mt-1`} value={form.shortDescription} onChange={(e) => set("shortDescription", e.target.value)} /></label>
         <label className="text-xs text-[var(--a-muted)] sm:col-span-2 lg:col-span-3">Description<textarea rows={4} className={`${input} mt-1`} value={form.description} onChange={(e) => set("description", e.target.value)} /></label>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-5 text-sm">
         <label className="flex gap-2"><input type="checkbox" checked={form.inStock} onChange={(e) => set("inStock", e.target.checked)} /> In stock</label>
         <label className="flex gap-2"><input type="checkbox" checked={form.featured} onChange={(e) => set("featured", e.target.checked)} /> Featured</label>
-        <span className="ml-auto flex gap-2"><button className={ghost} onClick={() => setForm(null)}>Cancel</button>
-        <button className={gold} disabled={busy} onClick={save}>{busy ? "Saving…" : "Save product"}</button></span>
-      </div></div>}
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{d.products.map((p) => (
+        <span className="ml-auto flex gap-2"><button type="button" className={ghost} onClick={() => setForm(null)}>Cancel</button>
+        <button type="submit" className={gold} disabled={busy || uploading || duplicate}>{busy ? "Saving…" : "Save product"}</button></span>
+      </div></form>}
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{list.map((p) => (
       <div key={p.slug} className={`${card} overflow-hidden !p-0`}>
         <div className="relative h-40 bg-[var(--a-soft)]">{p.image && <Image src={p.image} alt={p.name} fill className="object-cover" sizes="400px" />}
           <span className={`absolute left-3 top-3 rounded-full px-3 py-1 text-[10px] font-black ${p.inStock ? "bg-emerald-400 text-white" : "bg-red-400 text-red-950"}`}>{p.inStock ? "IN STOCK" : "OUT"}</span></div>
@@ -380,6 +576,7 @@ function Products({ d, act }: { d: Data; act: Act }) {
             <button className={`${ghost} !text-[#DC2626]`} onClick={() => confirm(`Delete ${p.name} permanently?`) && act(() => post("/api/admin", { action: "product:delete", slug: p.slug }), "Product deleted.")}>Delete</button>
           </div></div>
       </div>))}</div>
+    {!list.length && <p className="text-[var(--a-muted)]">{d.products.length ? "No products match this search." : "No products yet — add your first one with New product."}</p>}
   </>;
 }
 
@@ -391,14 +588,18 @@ function Users({ d, act }: { d: Data; act: Act }) {
     <input className={`${input} mb-4 max-w-sm`} placeholder="Search users…" value={q} onChange={(e) => setQ(e.target.value)} />
     <div className="space-y-3">{list.map((u) => { const mine = d.orders.filter((o) => o.userId === u.userId); return (
       <div key={u.userId} className={`${card} flex flex-wrap items-center gap-4`}>
-        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#DCE8DF] font-sans font-black text-white">{(u.name || u.email || "?")[0]?.toUpperCase()}</span>
+        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#DCE8DF] font-sans font-black text-[#0B3D2E]">{(u.name || u.email || "?")[0]?.toUpperCase()}</span>
         <div className="min-w-0"><p className="font-semibold text-[var(--a-text)]">{u.name || u.userId} {d.me === u.userId && <span className="text-xs text-[var(--a-accent)]">(you)</span>}</p>
           <p className="truncate text-xs text-[var(--a-muted)]">{u.email} · {u.userId} · {u.googleLinked ? "Google" : "password account"} · joined {formatShortDate(u.createdAt)}</p>
           <p className="text-xs text-[var(--a-muted)]">{[u.phone, u.city, u.state, u.pincode].filter(Boolean).join(" · ") || "No address saved"} · {mine.length} orders · {formatINR(revenue(mine))}</p></div>
         <span className={`ml-auto rounded-full px-3 py-1 text-xs font-black ${u.role === "admin" ? "bg-[#FEF3C7] text-[#92400E]" : "bg-[var(--a-soft)] text-[var(--a-muted)]"}`}>{u.role.toUpperCase()}</span>
-        {u.role === "admin"
-          ? <button className={ghost} disabled={d.me === u.userId} onClick={() => confirm(`Demote ${u.email}?`) && act(() => post("/api/admin/panel", { action: "user:role", userId: u.userId, role: "customer" }), "Admin demoted.")}>Demote</button>
-          : <button className={ghost} disabled={!u.googleLinked} title={u.googleLinked ? "" : "Google-linked accounts only"} onClick={() => confirm(`Make ${u.email} an admin?`) && act(() => post("/api/admin/panel", { action: "user:role", userId: u.userId, role: "admin" }), "Admin promoted.")}>Make admin</button>}
+        <span className="flex flex-col items-end gap-1">
+          {u.role === "admin"
+            ? <button className={ghost} disabled={d.me === u.userId} onClick={() => confirm(`Demote ${u.email}?`) && act(() => post("/api/admin/panel", { action: "user:role", userId: u.userId, role: "customer" }), "Admin demoted.")}>Demote</button>
+            : <button className={ghost} disabled={!u.googleLinked} onClick={() => confirm(`Make ${u.email} an admin?`) && act(() => post("/api/admin/panel", { action: "user:role", userId: u.userId, role: "admin" }), "Admin promoted.")}>Make admin</button>}
+          {u.role === "admin" && d.me === u.userId && <span className="text-[11px] text-[var(--a-muted)]">You can&apos;t demote yourself</span>}
+          {u.role !== "admin" && !u.googleLinked && <span className="text-[11px] text-[var(--a-muted)]">Google-linked accounts only</span>}
+        </span>
       </div>); })}{!list.length && <p className="text-[var(--a-muted)]">No users match.</p>}</div>
   </>;
 }
@@ -408,7 +609,7 @@ function Reviews({ d, act }: { d: Data; act: Act }) {
     <H title="Reviews" blurb="New reviews publish immediately; hide anything off-brand here, or delete it for good." />
     <div className="grid gap-4 md:grid-cols-2">{d.reviews.map((r) => (
       <div key={r.id} className={`${card} ${r.approved ? "" : "opacity-60"}`}>
-        <p className="text-[var(--a-accent)]">{"★".repeat(r.rating)}<span className="text-[var(--a-text)]/20">{"★".repeat(5 - r.rating)}</span>
+        <p className="text-[var(--a-accent)]">{"★".repeat(Math.min(5, Math.max(0, r.rating || 0)))}<span className="text-[var(--a-text)]/20">{"★".repeat(5 - Math.min(5, Math.max(0, r.rating || 0)))}</span>
           <span className="ml-2 text-xs text-[var(--a-muted)]">{r.productSlug ?? "Store review"} · {formatShortDate(r.createdAt)} · {r.approved ? "live" : "hidden"}</span></p>
         <p className="mt-2 text-sm leading-relaxed text-[var(--a-text)]">“{r.body}”</p>
         <p className="mt-2 text-xs text-[var(--a-muted)]">— {r.name}</p>
@@ -427,16 +628,21 @@ function Contacts({ d, act }: { d: Data; act: Act }) {
     <div className="space-y-3">{d.contacts.map((c) => (
       <div key={c.id} className={card}>
         <div className="flex flex-wrap items-center gap-3"><p className="font-semibold text-[var(--a-text)]">{c.name || "Visitor"}</p>
-          <a className="text-xs text-[var(--a-accent)] underline" href={`mailto:${c.email}`}>{c.email}</a>
+          <a className="text-xs text-[var(--a-accent)] underline" href={`mailto:${encodeURIComponent(c.email ?? "")}`}>{c.email}</a>
           <span className="text-xs text-[var(--a-muted)]">{formatShortDate(c.createdAt)}</span>
           <span className={`ml-auto rounded-full px-3 py-1 text-[10px] font-black ${c.reply ? "bg-[#DCFCE7] text-[#166534]" : "bg-[#FEF3C7] text-[#92400E]"}`}>{c.reply ? "REPLIED" : "NEW"}</span></div>
         <p className="mt-3 whitespace-pre-wrap text-sm text-[var(--a-text)]">{c.message}</p>
         {c.reply && <p className="mt-3 rounded-lg bg-[var(--a-soft)] p-3 text-sm text-[var(--a-muted)]"><span className="text-[var(--a-accent)]">Your reply: </span>{c.reply}</p>}
-        <div className="mt-3 flex gap-2">
-          <input className={input} placeholder={c.reply ? "Replace reply…" : "Write a reply…"} value={draft[c.id] ?? ""} onChange={(e) => setDraft({ ...draft, [c.id]: e.target.value })} />
-          <button className={gold} disabled={!draft[c.id]?.trim()} onClick={() => act(() => post("/api/admin", { action: "contact:reply", id: c.id, reply: draft[c.id] }), "Reply saved.")}>Reply</button>
-          <button className={`${ghost} !text-[#DC2626]`} onClick={() => confirm("Delete this message?") && act(() => post("/api/admin/panel", { action: "contact:delete", id: c.id }), "Message deleted.")}>Delete</button>
-        </div></div>))}
+        <form className="mt-3 flex flex-wrap gap-2" onSubmit={async (e) => {
+            e.preventDefault();
+            if (!draft[c.id]?.trim()) return;
+            if (await act(() => post("/api/admin", { action: "contact:reply", id: c.id, reply: draft[c.id] }), "Reply saved."))
+              setDraft((m) => { const next = { ...m }; delete next[c.id]; return next; });
+          }}>
+          <input className={`${input} min-w-52 flex-1`} placeholder={c.reply ? "Replace reply…" : "Write a reply…"} value={draft[c.id] ?? ""} onChange={(e) => setDraft({ ...draft, [c.id]: e.target.value })} />
+          <button type="submit" className={gold} disabled={!draft[c.id]?.trim()}>Reply</button>
+          <button type="button" className={`${ghost} !text-[#DC2626]`} onClick={() => confirm("Delete this message?") && act(() => post("/api/admin/panel", { action: "contact:delete", id: c.id }), "Message deleted.")}>Delete</button>
+        </form></div>))}
       {!d.contacts.length && <p className="text-[var(--a-muted)]">Inbox zero.</p>}</div>
   </>;
 }
@@ -444,15 +650,31 @@ function Contacts({ d, act }: { d: Data; act: Act }) {
 function ContentEditor({ content, act, groups, title, blurb }: {
   content: SiteContent; act: Act; groups: string[]; title: string; blurb: string;
 }) {
+  // Local state + baseline (no content-derived key): a COD toggle or refresh
+  // re-render can never discard unsaved edits, and a successful publish
+  // resets both to the saved normalised values so it stops looking dirty.
   const [v, setV] = useState<SiteContent>(content);
+  const [baseline, setBaseline] = useState<SiteContent>(content);
   const [busy, setBusy] = useState(false);
   const fields = CONTENT_FIELDS.filter((f) => groups.includes(f.group));
-  const dirty = fields.filter((f) => v[f.key] !== content[f.key]);
+  // Mirror the server: short fields trim + collapse whitespace; long fields
+  // trim only, keeping their line breaks.
+  const norm = (f: (typeof fields)[number], value: string) =>
+    f.long ? (value ?? "").replace(/\r\n?/g, "\n").trim() : (value ?? "").trim().replace(/\s+/g, " ");
+  const dirty = fields.filter((f) => norm(f, v[f.key]) !== norm(f, baseline[f.key]));
+  // Fresh server content (refresh / COD toggle) is adopted only when there
+  // is nothing unsaved to lose.
+  const [seen, setSeen] = useState(content);
+  if (content !== seen) { setSeen(content); if (!dirty.length) { setV(content); setBaseline(content); } }
   const save = async () => {
+    if (!dirty.length) return;
+    const saved = Object.fromEntries(dirty.map((f) => [f.key, norm(f, v[f.key])]));
     setBusy(true);
-    await act(() => post("/api/admin/panel", { action: "content:save",
-      values: Object.fromEntries(dirty.map((f) => [f.key, v[f.key]])) }), "Live on the site (public pages refresh within ~30s).");
-    setBusy(false);
+    try {
+      const ok = await act(() => post("/api/admin/panel", { action: "content:save", values: saved }),
+        "Live on the site (public pages refresh within ~30s).");
+      if (ok) { setV((m) => ({ ...m, ...saved })); setBaseline((m) => ({ ...m, ...saved })); }
+    } finally { setBusy(false); }
   };
   return <>
     <div className="flex flex-wrap items-start justify-between gap-3"><H title={title} blurb={blurb} />
@@ -472,13 +694,20 @@ function ContentEditor({ content, act, groups, title, blurb }: {
 
 function Settings({ d, act }: { d: Data; act: Act }) {
   const cod = d.content!.cod_enabled === "true";
+  const [busy, setBusy] = useState(false);
+  const toggleCod = async () => {
+    setBusy(true);
+    try {
+      await act(() => post("/api/admin/panel", { action: "content:save", values: { cod_enabled: cod ? "false" : "true" } }),
+        `COD turned ${cod ? "off" : "on"}.`);
+    } finally { setBusy(false); }
+  };
   return <>
     <div className={`${card} mb-4 flex flex-wrap items-center gap-4 border-[var(--a-border)]`}>
       <div><h2 className="font-sans text-lg font-bold text-[var(--a-text)]">Cash on Delivery</h2>
         <p className="text-sm text-[var(--a-muted)]">Currently <b className={cod ? "text-[#176B52]" : "text-[#DC2626]"}>{cod ? "ON" : "OFF"}</b> — enforced in checkout UI and on the server.</p></div>
-      <button className={`${gold} ml-auto`} onClick={() => act(() => post("/api/admin/panel",
-        { action: "content:save", values: { cod_enabled: cod ? "false" : "true" } }), `COD turned ${cod ? "off" : "on"}.`)}>
-        Turn {cod ? "off" : "on"}</button>
+      <button className={`${gold} ml-auto`} disabled={busy} onClick={toggleCod}>
+        {busy ? "Saving…" : `Turn ${cod ? "off" : "on"}`}</button>
     </div>
     <ContentEditor content={d.content!} act={act} groups={["Settings"]} title="Store settings"
       blurb="Store name, contact email and Instagram feed the footer, hero and help page. Page titles/SEO and product data stay in code/catalogue." />

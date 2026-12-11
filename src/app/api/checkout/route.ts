@@ -4,7 +4,13 @@ import { getSupabaseServer, isSupabaseServerConfigured } from "@/lib/services/su
 import { getAccountSession } from "@/lib/auth/account";
 import { getSessionUser } from "@/lib/auth/session";
 import { ensureUserRow, resolveRequestUserId } from "@/lib/server/users";
-import { mergeCartItems, validateCustomer, MAX_CART_SUBTOTAL_INR } from "@/lib/validation";
+import {
+  mergeCartItems,
+  sanitizeOrderItems,
+  sanitizeOrderStatus,
+  validateCustomer,
+  MAX_CART_SUBTOTAL_INR,
+} from "@/lib/validation";
 import type { CustomerDetails, PaymentMethod } from "@/lib/types";
 import { sendOrderConfirmationEmail } from "@/lib/server/email";
 import { getSiteContent } from "@/lib/server/site-content";
@@ -33,11 +39,11 @@ function orderResponse(row: OrderRowShape) {
     order: {
       id: row.id,
       userId: row.user_id,
-      items: row.items,
+      items: sanitizeOrderItems(row.items),
       subtotal: Number(row.subtotal),
       customer: row.customer,
       createdAt: row.created_at,
-      status: row.status,
+      status: sanitizeOrderStatus(row.status),
       deliveryDate: row.delivery_date ?? null,
       paymentMethod: row.payment_method ?? row.customer?.paymentMethod ?? "card",
     },
