@@ -2,13 +2,10 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Bricolage_Grotesque, Inter, Cormorant_Garamond } from "next/font/google";
 import "./globals.css";
+import StorefrontChrome from "@/components/layout/StorefrontChrome";
 import { CartProvider } from "@/components/cart/CartProvider";
 import { ProductCatalogProvider } from "@/components/product/ProductCatalogProvider";
 import { AuthProvider } from "@/components/auth/AuthProvider";
-import Header from "@/components/layout/Header";
-import Footer from "@/components/layout/Footer";
-import CartDrawer from "@/components/cart/CartDrawer";
-import CookieConsent from "@/components/cookie/CookieConsent";
 
 const bricolage = Bricolage_Grotesque({
   variable: "--font-bricolage",
@@ -49,11 +46,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <AuthProvider>
             <ProductCatalogProvider>
               <CartProvider>
-                <Header />
-                <main className="flex-1">{children}</main>
-                <Footer />
-                <CartDrawer />
-                <CookieConsent />
+                <StorefrontChrome>{children}</StorefrontChrome>
               </CartProvider>
             </ProductCatalogProvider>
           </AuthProvider>
