@@ -168,7 +168,7 @@ export default function ChaiScene() {
          reflect off the edges, interfere and die down — the way water
          actually behaves. The cursor injects energy where it moves,
          and every landing droplet injects its own small impulse. */
-      const GX = 160, GY = 36, POOL_W = 17, POOL_D = 2.6;
+      const GX = 160, GY = 44, POOL_W = 17, POOL_D = 3.6;
       let hCur = new Float32Array(GX * GY), hPrev = new Float32Array(GX * GY);
       const inject = (worldX: number, localY: number, amp: number, radius = 3) => {
         const cx = Math.round(((worldX + POOL_W / 2) / POOL_W) * (GX - 1));
@@ -183,7 +183,7 @@ export default function ChaiScene() {
       const stepWaves = () => {
         for (let y = 1; y < GY - 1; y++) for (let x = 1; x < GX - 1; x++) {
           const i = y * GX + x;
-          hPrev[i] = ((hCur[i - 1] + hCur[i + 1] + hCur[i - GX] + hCur[i + GX]) / 2 - hPrev[i]) * 0.986;
+          hPrev[i] = Math.max(-0.16, Math.min(0.16, ((hCur[i - 1] + hCur[i + 1] + hCur[i - GX] + hCur[i + GX]) / 2 - hPrev[i]) * 0.985));
         }
         // Reflecting edges (Neumann): waves bounce back into the pool.
         for (let x = 0; x < GX; x++) { hPrev[x] = hPrev[GX + x]; hPrev[(GY - 1) * GX + x] = hPrev[(GY - 2) * GX + x]; }
@@ -213,21 +213,23 @@ export default function ChaiScene() {
         fragmentShader: `
           varying vec2 vUv; varying float vH; uniform float uTime;
           void main(){
-            vec3 deep = vec3(0.10,0.05,0.02), chai = vec3(0.34,0.18,0.06), cream = vec3(0.92,0.68,0.38);
+            vec3 deep = vec3(0.08,0.04,0.015), chai = vec3(0.42,0.22,0.07), cream = vec3(1.0,0.78,0.45);
             vec3 col = mix(deep, chai, smoothstep(0.0,0.8,vUv.y));
-            col += cream * clamp(vH*2.6, -0.25, 0.9);          // crests catch the light
+            // Crests flare cream, troughs go dark — a ripple must read at a glance.
+            col += cream * clamp(vH*4.5, 0.0, 0.85);
+            col = mix(col, deep*0.55, clamp(-vH*2.6, 0.0, 0.75));
             col += cream * pow(0.5 + 0.5*sin(vUv.x*40.0 - uTime*0.7), 8.0) * 0.05;
             float edge = smoothstep(0.0,0.14,vUv.y) * smoothstep(1.0,0.84,vUv.y)
                        * smoothstep(0.0,0.04,vUv.x) * smoothstep(1.0,0.96,vUv.x);
             gl_FragColor = vec4(col, edge*0.97);
           }`,
       }));
-      pool.rotation.x = -1.18;
+      pool.rotation.x = -1.04;
       pool.position.set(0, POOL_Y, 0.4);
       scene.add(pool);
       const drawWaves = () => {
         const pos = poolGeo.attributes.position;
-        for (let i = 0; i < GX * GY; i++) pos.setZ(i, hCur[i] * 0.6);
+        for (let i = 0; i < GX * GY; i++) pos.setZ(i, hCur[i] * 0.75);
         pos.needsUpdate = true;
       };
 
@@ -243,7 +245,7 @@ export default function ChaiScene() {
       const DROPS = 950;
       const drops = new THREE.InstancedMesh(
         new THREE.SphereGeometry(1, 10, 8),
-        new THREE.MeshPhysicalMaterial({ roughness: 0.08, clearcoat: 1, transparent: true, opacity: 0.94 }),
+        new THREE.MeshPhysicalMaterial({ roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.96, emissive: 0x4a2604 }),
         DROPS);
       drops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       scene.add(drops);
@@ -254,7 +256,7 @@ export default function ChaiScene() {
       {
         const c = new THREE.Color();
         particles.forEach((_, i) => drops.setColorAt(i,
-          c.setHex([0xa8651f, 0xc07c28, 0x8f5218, 0xd99a44][i % 4])));
+          c.setHex([0xd98a2e, 0xeaa544, 0xc4761f, 0xf2bc66][i % 4])));
       }
 
 
@@ -293,14 +295,14 @@ export default function ChaiScene() {
           for (let j = 0; j <= CROWN_ROWS; j++) {
             const v = j / CROWN_ROWS;
             const r = 0.14 + v * (0.62 + phase * 0.35) + Math.sin(v * 3.1) * 0.05;
-            const y = v * (0.42 + spike * 1.25) * env - v * v * phase * 0.22;
+            const y = v * (0.34 + spike * 0.8) * env - v * v * phase * 0.22;
             pos.setXYZ(i * (CROWN_ROWS + 1) + j,
               impact.x + Math.cos(a) * r, POOL_Y + 0.05 + Math.max(y, 0), impact.z + Math.sin(a) * r * 0.62);
           }
         }
         pos.needsUpdate = true;
         crownGeo.computeVertexNormals();
-        (crown.material as InstanceType<typeof THREE.MeshPhysicalMaterial>).opacity = 0.16 + env * 0.46;
+        (crown.material as InstanceType<typeof THREE.MeshPhysicalMaterial>).opacity = 0.2 + env * 0.38;
       };
 
       const makeArc = (radius: number, width: number, sweep: number, wobble: number) => {
@@ -351,9 +353,29 @@ export default function ChaiScene() {
       /* ------------------------------ layout ----------------------------- */
       const lip = new THREE.Vector3(1.55, 1.5, 0.3);
       const impact = new THREE.Vector3(0.7, POOL_Y + 0.05, 0.3);
-      const stream = new THREE.Mesh(new THREE.BufferGeometry(),
-        new THREE.MeshPhysicalMaterial({ color: 0xa8651f, roughness: 0.06, clearcoat: 1, transparent: true, opacity: 0.88 }));
+      const streamUniforms = { uTime: { value: 0 } };
+      const stream = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+        transparent: true, uniforms: streamUniforms, depthWrite: false,
+        vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+          void main(){ vUv = uv; vN = normalMatrix * normal;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = -mv.xyz;
+            gl_Position = projectionMatrix * mv; }`,
+        fragmentShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; uniform float uTime;
+          void main(){
+            float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+            // Bright bands racing down the stream: the eye reads flow, not a rod.
+            float flow = pow(0.5 + 0.5 * sin((vUv.x * 14.0 - uTime * 7.0) * 6.2831), 3.0);
+            vec3 col = mix(vec3(0.55,0.30,0.08), vec3(0.98,0.66,0.26), 0.35 + 0.45*flow);
+            col += vec3(1.0,0.85,0.55) * fres * 0.85;
+            gl_FragColor = vec4(col, 0.94);
+          }`,
+      }));
       scene.add(stream);
+      // Foam ring where the stream lands, pulsing with the crown.
+      const foam = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.52, 48),
+        new THREE.MeshBasicMaterial({ color: 0xd99a44, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }));
+      foam.rotation.x = -Math.PI / 2 + 0.5;
+      scene.add(foam);
       const buildStream = () => {
         // The glossy core follows the same integration as the droplets.
         const pts = []; const pos = lip.clone(); const vel = new THREE.Vector3(-0.75, -0.2, 0);
@@ -364,7 +386,21 @@ export default function ChaiScene() {
         impact.set(pos.x, POOL_Y + 0.05, pos.z);
         pts.push(impact.clone());
         stream.geometry.dispose();
-        stream.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.045, 10, false);
+        const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, 1, 12, false);
+        { // taper: fat at the lip, necking as it accelerates, like real pouring
+          const pos = tube.attributes.position, uv = tube.attributes.uv;
+          const curve = new THREE.CatmullRomCurve3(pts);
+          const c = new THREE.Vector3();
+          for (let i = 0; i < pos.count; i++) {
+            const u = uv.getX(i);
+            curve.getPointAt(Math.min(u, 1), c);
+            const r = 0.105 * (1 - u * 0.45) + Math.sin(u * 22) * 0.006;
+            pos.setXYZ(i, c.x + (pos.getX(i) - c.x) * r, c.y + (pos.getY(i) - c.y) * r, c.z + (pos.getZ(i) - c.z) * r);
+          }
+          tube.computeVertexNormals();
+        }
+        stream.geometry = tube;
+        foam.position.set(impact.x, POOL_Y + 0.09, impact.z);
       };
       let treeX = 5.2;
       const respawnLeaf = (l: Leaf, anywhere = false) => {
@@ -379,8 +415,8 @@ export default function ChaiScene() {
         camera.updateProjectionMatrix();
         const halfW = Math.tan((camera.fov * Math.PI) / 360) * camera.position.z * camera.aspect;
         if (camera.aspect < 0.85) {          // phone: cup high, tree behind the words
-          cup.position.set(0.85, -0.35, 0); cup.scale.setScalar(0.78);
-          lip.set(0.62, -0.55, 0.3); treeX = halfW - 0.2; tree.scale.setScalar(0.86);
+          cup.position.set(1.05, -1.45, 0); cup.scale.setScalar(0.66);
+          lip.set(0.84, -1.62, 0.3); treeX = halfW - 0.2; tree.scale.setScalar(0.86);
         } else if (camera.aspect < 1.3) {
           cup.position.set(1.5, 1.85, 0); cup.scale.setScalar(0.95);
           lip.set(1.22, 1.62, 0.3); treeX = halfW - 0.4; tree.scale.setScalar(1);
@@ -396,17 +432,18 @@ export default function ChaiScene() {
 
       const spawn = (d: Drop) => {
         d.live = true;
-        d.r = between(0.011, 0.032);
-        d.p.set(lip.x + between(-0.05, 0.05), lip.y + between(-0.04, 0.04), lip.z + between(-0.07, 0.07));
+        d.r = between(0.016, 0.034);
+        d.p.set(lip.x + between(-0.028, 0.028), lip.y + between(-0.03, 0.03), lip.z + between(-0.04, 0.04));
         // Leaves the lip sideways and slightly down, then gravity owns it.
-        d.v.set(between(-0.95, -0.55), between(-0.35, -0.05), between(-0.08, 0.08));
+        d.v.set(between(-0.85, -0.65), between(-0.3, -0.1), between(-0.035, 0.035));
       };
       // Pre-fill the stream so the first frame is already pouring.
-      let waveAcc = 0;
+      let waveAcc = 0, pourAcc = 0;
       const step = (dt: number, t: number) => {
-        waveAcc += dt;
+        waveAcc += dt; pourAcc += dt;
+        if (pourAcc > 0.18) { pourAcc = 0; inject(impact.x, (impact.z - 0.4) * 1.4, -0.02, 5); }
         while (waveAcc >= 1 / 60) { stepWaves(); stepWaves(); waveAcc -= 1 / 60; }
-        let budget = Math.round(dt * 560);
+        let budget = Math.round(dt * 900);
         for (const d of particles) {
           if (!d.live) { if (budget-- > 0) spawn(d); else continue; }
           d.v.y -= 6.2 * dt;                                   // gravity
@@ -418,8 +455,8 @@ export default function ChaiScene() {
           }
           d.p.addScaledVector(d.v, dt);
           if (d.p.y <= POOL_Y + 0.06) {
-            inject(d.p.x, (d.p.z - 0.4) * 1.4, Math.max(-0.016, d.v.y * 0.004), 2); // drop hits chai
-            if (d.v.y < -1.6 && rand() < 0.3) {                // splash crown
+            inject(d.p.x, (d.p.z - 0.4) * 1.4, Math.max(-0.007, d.v.y * 0.0016), 3); // drop hits chai
+            if (d.v.y < -1.6 && rand() < 0.55) {                // splash crown
               d.p.y = POOL_Y + 0.07;
               d.v.set(between(-1.5, 1.5), between(1.0, 2.6), between(-0.6, 0.6));
               d.r *= 0.72;
@@ -434,35 +471,60 @@ export default function ChaiScene() {
           l.p.z += Math.cos(t * 0.9 + l.phase) * dt * 0.22;
           if (l.p.y <= POOL_Y + 0.1) {
             l.p.y = POOL_Y + 0.1; l.rest = between(2, 6);
-            inject(l.p.x, (l.p.z - 0.4) * 1.4, -0.035, 3);    // leaf lands, chai ripples
+            inject(l.p.x, (l.p.z - 0.4) * 1.4, -0.016, 3);    // leaf lands, chai ripples
           }
         }
       };
 
-      const pointer = { pos: new THREE.Vector3(0, 0, 0.3), last: new THREE.Vector3(0, 0, 0.3), active: false, strength: 0 };
-      const onPointer = (ev: PointerEvent) => {
+      const pointer = { pos: new THREE.Vector3(0, 0, 0.3), last: new THREE.Vector3(0, 0, 0.3), active: false, strength: 0, seen: false };
+      const toWorld = (ev: PointerEvent) => {
         const r = el.getBoundingClientRect();
         const ndc = new THREE.Vector3(((ev.clientX - r.left) / r.width) * 2 - 1,
           -((ev.clientY - r.top) / r.height) * 2 + 1, 0.5).unproject(camera);
         const dir = ndc.sub(camera.position).normalize();
-        pointer.pos.copy(camera.position).addScaledVector(dir, (0.3 - camera.position.z) / dir.z);
-        pointer.active = true; pointer.strength = 1;
-        // Moving over the chai pushes it: energy scales with cursor speed,
-        // strongest on the pool itself, gentler when stirring the stream.
-        const speed = Math.min(pointer.pos.distanceTo(pointer.last), 1.2);
-        pointer.last.copy(pointer.pos);
-        if (speed > 0.004) inject(pointer.pos.x, Math.max(-1.1, Math.min(1.1, (pointer.pos.y - POOL_Y) * 0.7)),
-          -Math.min(0.16, speed * (pointer.pos.y < POOL_Y + 1.4 ? 0.55 : 0.18)), 5);
+        return camera.position.clone().addScaledVector(dir, (0.3 - camera.position.z) / dir.z);
       };
-      const onLeave = () => { pointer.active = false; };
-      el.addEventListener("pointermove", onPointer);
-      el.addEventListener("pointerleave", onLeave);
+      const stir = (from: InstanceType<typeof THREE.Vector3>, to: InstanceType<typeof THREE.Vector3>, power: number) => {
+        // Inject along the whole travelled segment, not just the endpoint,
+        // so even a slow drag carves a visible wake across the pool.
+        const dist = from.distanceTo(to);
+        const steps = Math.max(1, Math.min(24, Math.ceil(dist / 0.09)));
+        for (let i = 0; i <= steps; i++) {
+          const x = from.x + (to.x - from.x) * (i / steps);
+          const y = from.y + (to.y - from.y) * (i / steps);
+          const onPool = y < POOL_Y + 1.6;
+          inject(x, Math.max(-1.5, Math.min(1.5, (y - POOL_Y) * 0.75)),
+            -power * (onPool ? 1 : 0.35), 6);
+        }
+      };
+      const onPointer = (ev: PointerEvent) => {
+        const r = el.getBoundingClientRect();
+        if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) {
+          pointer.active = false; pointer.seen = false; return;
+        }
+        pointer.pos.copy(toWorld(ev));
+        if (!pointer.seen) { pointer.last.copy(pointer.pos); pointer.seen = true; }
+        pointer.active = true; pointer.strength = 1;
+        const speed = pointer.pos.distanceTo(pointer.last);
+        if (speed > 0.002) stir(pointer.last, pointer.pos, Math.min(0.095, 0.032 + speed * 0.28));
+        pointer.last.copy(pointer.pos);
+      };
+      const onDown = (ev: PointerEvent) => {
+        const r = el.getBoundingClientRect();
+        if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) return;
+        const w = toWorld(ev);
+        stir(w, w, 0.17); // tap/click = a proper splash
+      };
+      const onLeave = () => { pointer.active = false; pointer.seen = false; };
+      window.addEventListener("pointermove", onPointer, { passive: true });
+      window.addEventListener("pointerdown", onDown, { passive: true });
+      document.documentElement.addEventListener("pointerleave", onLeave);
 
       const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3();
       const draw = (t: number) => {
         particles.forEach((d, i) => {
           // Droplets stretch along their fall, the way a real stream necks.
-          const stretch = d.live ? 1 + Math.min(Math.abs(d.v.y) * 0.35, 1.6) : 0;
+          const stretch = d.live ? 2.2 + Math.min(Math.abs(d.v.y) * 1.5, 4.2) : 0;
           q.setFromEuler(e.set(0, 0, d.live ? Math.atan2(d.v.x, -d.v.y) * 0.6 : 0));
           m.compose(d.p, q, s.set(d.r, d.r * stretch, d.r));
           drops.setMatrixAt(i, m);
@@ -478,7 +540,8 @@ export default function ChaiScene() {
           falling.setMatrixAt(i, m);
         });
         falling.instanceMatrix.needsUpdate = true;
-        poolUniforms.uTime.value = t;
+        poolUniforms.uTime.value = t; streamUniforms.uTime.value = t;
+        { const fp = 1 + Math.sin(t * 9) * 0.14; foam.scale.set(fp, fp, 1); (foam.material as InstanceType<typeof THREE.MeshBasicMaterial>).opacity = 0.24 + Math.sin(t * 9 + 1) * 0.09; }
         updateCrown(t);
         arcs.forEach((a, i) => {
           a.mesh.rotation.z = a.rz + Math.sin(t * a.speed + i * 2.1) * 0.22;
@@ -529,8 +592,9 @@ export default function ChaiScene() {
       cleanup = () => {
         running = false; cancelAnimationFrame(raf); ro.disconnect();
         document.removeEventListener("visibilitychange", onVis);
-        el.removeEventListener("pointermove", onPointer);
-        el.removeEventListener("pointerleave", onLeave);
+        window.removeEventListener("pointermove", onPointer);
+        window.removeEventListener("pointerdown", onDown);
+        document.documentElement.removeEventListener("pointerleave", onLeave);
         scene.traverse((o) => {
           const mesh = o as InstanceType<typeof THREE.Mesh>;
           mesh.geometry?.dispose?.();
