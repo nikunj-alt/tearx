@@ -222,6 +222,76 @@ export default function ChaiScene() {
           c.setHex([0xa8651f, 0xc07c28, 0x8f5218, 0xd99a44][i % 4])));
       }
 
+
+      /* --------- crown splash + sweeping arcs (Nikunj's sample, in chai) ---------
+         Recreated from the motion in his reference — crown where the stream
+         lands, liquid crescents sweeping the window, airborne droplets —
+         not the stock artwork, and amber, never blue. */
+      const chaiGlass = new THREE.MeshPhysicalMaterial({
+        color: 0xe2a64e, emissive: 0x6b3d0a, roughness: 0.05, clearcoat: 1, transparent: true,
+        opacity: 0.55, side: THREE.DoubleSide, depthWrite: false,
+      });
+      const CROWN_SEG = 110, CROWN_ROWS = 12;
+      const crownGeo = new THREE.BufferGeometry();
+      {
+        const idx: number[] = [];
+        for (let i = 0; i < CROWN_SEG; i++) for (let j = 0; j < CROWN_ROWS; j++) {
+          const a = i * (CROWN_ROWS + 1) + j, b = ((i + 1) % CROWN_SEG) * (CROWN_ROWS + 1) + j;
+          idx.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+        crownGeo.setIndex(idx);
+        crownGeo.setAttribute("position",
+          new THREE.BufferAttribute(new Float32Array(CROWN_SEG * (CROWN_ROWS + 1) * 3), 3));
+      }
+      const crown = new THREE.Mesh(crownGeo, chaiGlass.clone());
+      scene.add(crown);
+      const updateCrown = (t: number) => {
+        // One splash every ~1.7s: sheet thrown up, peaks, falls back.
+        const phase = (t % 1.7) / 1.7;
+        const env = Math.sin(Math.min(phase * 1.25, 1) * Math.PI);
+        const pos = crownGeo.attributes.position;
+        for (let i = 0; i < CROWN_SEG; i++) {
+          const a = (i / CROWN_SEG) * Math.PI * 2;
+          // Jagged rim: tall spikes where the sheet tears, like the sample.
+          const spike = Math.pow(0.5 + 0.5 * Math.sin(a * 9 + 1.7), 3) * 0.75
+            + Math.pow(0.5 + 0.5 * Math.sin(a * 23), 5) * 0.4;
+          for (let j = 0; j <= CROWN_ROWS; j++) {
+            const v = j / CROWN_ROWS;
+            const r = 0.14 + v * (0.62 + phase * 0.35) + Math.sin(v * 3.1) * 0.05;
+            const y = v * (0.42 + spike * 1.25) * env - v * v * phase * 0.22;
+            pos.setXYZ(i * (CROWN_ROWS + 1) + j,
+              impact.x + Math.cos(a) * r, POOL_Y + 0.05 + Math.max(y, 0), impact.z + Math.sin(a) * r * 0.62);
+          }
+        }
+        pos.needsUpdate = true;
+        crownGeo.computeVertexNormals();
+        (crown.material as InstanceType<typeof THREE.MeshPhysicalMaterial>).opacity = 0.16 + env * 0.46;
+      };
+
+      const makeArc = (radius: number, width: number, sweep: number, wobble: number) => {
+        const seg = 72, verts: number[] = [], idx: number[] = [];
+        for (let i = 0; i <= seg; i++) {
+          const u = i / seg, a = (u - 0.5) * sweep;
+          const taper = Math.pow(Math.sin(u * Math.PI), 0.65);      // crescent tips
+          const w = width * taper;
+          const tear = Math.sin(u * 46 + wobble) * 0.05 * taper;    // torn liquid edge
+          for (const off of [-w / 2, w / 2 + tear])
+            verts.push(Math.sin(a) * (radius + off), Math.cos(a) * (radius + off) - radius, Math.sin(u * 5 + wobble) * 0.12);
+          if (i < seg) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setIndex(idx);
+        g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(verts), 3));
+        g.computeVertexNormals();
+        return new THREE.Mesh(g, chaiGlass.clone());
+      };
+      const arcs = [
+        { mesh: makeArc(2.6, 0.5, 2.2, 1), x: -3.4, y: -1.2, z: -1.6, rz: 0.7, speed: 0.35 },
+        { mesh: makeArc(1.9, 0.38, 2.6, 4), x: 3.1, y: 2.9, z: -2.0, rz: -2.2, speed: -0.28 },
+        { mesh: makeArc(3.4, 0.34, 1.7, 8), x: 0.4, y: -3.4, z: -1.2, rz: 3.0, speed: 0.22 },
+      ];
+      arcs.forEach((a) => { a.mesh.position.set(a.x, a.y, a.z); scene.add(a.mesh); });
+
       /* --------------------------- falling leaves ------------------------ */
       const FALLING = 64;
       const falling = new THREE.InstancedMesh(
@@ -240,6 +310,7 @@ export default function ChaiScene() {
 
       /* ------------------------------ layout ----------------------------- */
       const lip = new THREE.Vector3(1.55, 1.5, 0.3);
+      const impact = new THREE.Vector3(0.7, POOL_Y + 0.05, 0.3);
       const stream = new THREE.Mesh(new THREE.BufferGeometry(),
         new THREE.MeshPhysicalMaterial({ color: 0xa8651f, roughness: 0.06, clearcoat: 1, transparent: true, opacity: 0.88 }));
       scene.add(stream);
@@ -250,7 +321,8 @@ export default function ChaiScene() {
           pts.push(pos.clone());
           vel.y -= 6.2 / 30; vel.multiplyScalar(Math.exp(-0.55 / 30)); pos.addScaledVector(vel, 1 / 30);
         }
-        pts.push(new THREE.Vector3(pos.x, POOL_Y + 0.05, pos.z));
+        impact.set(pos.x, POOL_Y + 0.05, pos.z);
+        pts.push(impact.clone());
         stream.geometry.dispose();
         stream.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.045, 10, false);
       };
@@ -304,9 +376,9 @@ export default function ChaiScene() {
           }
           d.p.addScaledVector(d.v, dt);
           if (d.p.y <= POOL_Y + 0.06) {
-            if (d.v.y < -1.6 && rand() < 0.16) {               // splash crown
+            if (d.v.y < -1.6 && rand() < 0.3) {                // splash crown
               d.p.y = POOL_Y + 0.07;
-              d.v.set(between(-0.9, 0.9), between(0.7, 1.7), between(-0.4, 0.4));
+              d.v.set(between(-1.5, 1.5), between(1.0, 2.6), between(-0.6, 0.6));
               d.r *= 0.72;
             } else d.live = false;
           }
@@ -355,6 +427,14 @@ export default function ChaiScene() {
         });
         falling.instanceMatrix.needsUpdate = true;
         poolUniforms.uTime.value = t;
+        updateCrown(t);
+        arcs.forEach((a, i) => {
+          a.mesh.rotation.z = a.rz + Math.sin(t * a.speed + i * 2.1) * 0.22;
+          a.mesh.rotation.y = Math.sin(t * 0.4 + i) * 0.35;
+          a.mesh.position.y = a.y + Math.sin(t * 0.6 + i * 1.7) * 0.16;
+          (a.mesh.material as InstanceType<typeof THREE.MeshPhysicalMaterial>).opacity =
+            0.42 + 0.24 * (0.5 + 0.5 * Math.sin(t * 0.8 + i * 2.4));
+        });
         poolUniforms.uStir.value.z *= 0.97;
         renderer.render(scene, camera);
       };
