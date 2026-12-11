@@ -13,11 +13,14 @@ import { useProductCatalog } from "@/components/product/ProductCatalogProvider";
 import { LeafIcon } from "@/components/icons";
 import BrandLogo from "@/components/ui/BrandLogo";
 import ReviewsSection from "@/components/reviews/ReviewsSection";
+import { useSiteContent } from "@/hooks/useSiteContent";
+import { categoryLabel } from "@/lib/site-content";
 
 export default function ProductDetailPage() {
   const params = useParams<{ slug: string }>();
   const slug = params?.slug ?? "";
   const { getProduct, getRelatedProducts, loading } = useProductCatalog();
+  const c = useSiteContent();
   const product = getProduct(slug);
 
   // The catalogue starts from the static list and swaps in the database
@@ -47,7 +50,7 @@ export default function ProductDetailPage() {
     <Container className="py-12 sm:py-20">
       {/* Breadcrumb */}
       <nav className="mb-8 flex items-center gap-2 text-sm text-moss" aria-label="Breadcrumb">
-        <Link href="/products" className="hover:text-leaf-deep">Products</Link>
+        <Link href="/products" className="hover:text-leaf-deep">{c.product_breadcrumb}</Link>
         <span aria-hidden="true">/</span>
         <span className="text-leaf-deep">{product.name}</span>
       </nav>
@@ -59,7 +62,7 @@ export default function ProductDetailPage() {
 
         <div className="flex flex-col">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone="tea">{categoryLabels[product.category]}</Badge>
+            <Badge tone="tea">{categoryLabel(c, product.category, categoryLabels[product.category])}</Badge>
             {product.impact && <Badge>{product.impact}</Badge>}
           </div>
 
@@ -80,11 +83,11 @@ export default function ProductDetailPage() {
           <div className="mt-8 border-t border-moss/15 pt-6 text-sm text-moss">
             <p className="flex items-center gap-2">
               <LeafIcon className="h-4 w-4 text-sprout" />
-              Hand-shaped from reclaimed tea leaves & natural binders.
+              {c.product_note_1}
             </p>
             <p className="mt-2 flex items-center gap-2">
               <LeafIcon className="h-4 w-4 text-sprout" />
-              Compostable at end of life — nothing goes to waste.
+              {c.product_note_2}
             </p>
           </div>
         </div>
@@ -92,7 +95,7 @@ export default function ProductDetailPage() {
 
       {related.length > 0 && (
         <section className="mt-20">
-          <h2 className="mb-6 text-2xl font-medium text-leaf-deep">You might also like</h2>
+          <h2 className="mb-6 text-2xl font-medium text-leaf-deep">{c.product_related_title}</h2>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {related.map((p) => (
               <ProductCard key={p.slug} product={p} />

@@ -14,6 +14,16 @@ import {
 import type { CustomerDetails, PaymentMethod } from "@/lib/types";
 import { sendOrderConfirmationEmail } from "@/lib/server/email";
 import { getSiteContent } from "@/lib/server/site-content";
+import {
+  availablePaymentMethods,
+  effectiveInStock,
+  findStockShortage,
+  orderBreakdown,
+  orderTotals,
+  paymentMethodEnabled,
+  sanitizeStockCount,
+  storeRulesFromContent,
+} from "@/lib/store-rules";
 
 function generateOrderId(): string {
   return `ECB-${Date.now().toString(36).toUpperCase()}-${randomUUID().slice(0, 8).toUpperCase()}`;
@@ -26,7 +36,11 @@ interface OrderRowShape {
   user_id: string;
   items: unknown;
   subtotal: number;
-  customer: CustomerDetails & { paymentMethod?: PaymentMethod };
+  customer: CustomerDetails & {
+    paymentMethod?: PaymentMethod;
+    merchandiseSubtotal?: number;
+    shippingFee?: number;
+  };
   payment_method?: PaymentMethod | null;
   created_at: string;
   status: string;
@@ -41,6 +55,7 @@ function orderResponse(row: OrderRowShape) {
       userId: row.user_id,
       items: sanitizeOrderItems(row.items),
       subtotal: Number(row.subtotal),
+      ...orderBreakdown(row.customer),
       customer: row.customer,
       createdAt: row.created_at,
       status: sanitizeOrderStatus(row.status),
@@ -51,6 +66,9 @@ function orderResponse(row: OrderRowShape) {
 }
 
 export async function POST(req: NextRequest) {
+  // Set once stock is decremented, cleared once the order is stored, so an
+  // unexpected throw in between still gives the units back (catch below).
+  let pendingRestock: (() => Promise<void>) | null = null;
   try {
     const body = (await req.json().catch(() => ({}))) as {
       items?: unknown;
@@ -70,10 +88,6 @@ export async function POST(req: NextRequest) {
       body.paymentMethod === "cod" ? "cod" : body.paymentMethod === "card" || body.paymentMethod === undefined ? "card" : "cod";
     if (body.paymentMethod !== undefined && body.paymentMethod !== "cod" && body.paymentMethod !== "card") {
       return NextResponse.json({ ok: false, error: "Invalid payment method." }, { status: 400 });
-    }
-    // Admin COD toggle, enforced server-side (defaults to enabled, fail-soft).
-    if (paymentMethod === "cod" && (await getSiteContent()).cod_enabled !== "true") {
-      return NextResponse.json({ ok: false, error: "Cash on Delivery is currently unavailable." }, { status: 400 });
     }
     const customer = validateCustomer(body.customer);
     if (!customer) {
@@ -141,6 +155,24 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Store rules, enforced server-side (defaults: both methods on, free
+    // shipping). Checked after the idempotent replay above, so retrying an
+    // already-placed order still returns it even if the store has since
+    // closed or changed its fees.
+    const rules = storeRulesFromContent(await getSiteContent());
+    if (availablePaymentMethods(rules).length === 0) {
+      return NextResponse.json(
+        { ok: false, error: "Checkout is currently unavailable — no payment method is enabled. Please try again later." },
+        { status: 400 },
+      );
+    }
+    if (!paymentMethodEnabled(paymentMethod, rules)) {
+      return NextResponse.json(
+        { ok: false, error: paymentMethod === "cod" ? "Cash on Delivery is currently unavailable." : "Card payment is currently unavailable." },
+        { status: 400 },
+      );
+    }
+
     // Defense-in-depth: make sure the FK target row exists for local accounts.
     if (account) {
       await ensureUserRow({ userId, name: account.name, email: account.email });
@@ -149,10 +181,25 @@ export async function POST(req: NextRequest) {
     // Server-side validation: load products from the DB and recompute the
     // total. Never trust the client-sent subtotal.
     const slugs = items.map((i) => i.slug);
-    const { data: rows, error: rowsError } = await sb
+    type ProductLookupRow = {
+      slug: string; name: string | null; price: number;
+      in_stock: boolean; stock_count?: unknown;
+    };
+    let rows: ProductLookupRow[] | null;
+    let rowsError: { code?: string; message: string } | null;
+    ({ data: rows, error: rowsError } = await sb
       .from("ecobrew_products")
-      .select("slug, name, price, in_stock")
-      .in("slug", slugs);
+      .select("slug, name, price, in_stock, stock_count")
+      .in("slug", slugs));
+    if (rowsError && (rowsError.code === "42703" || rowsError.code === "PGRST204")) {
+      // stock_count not migrated yet: no tracked counts can exist, so every
+      // product is untracked and the in_stock flag decides, as before.
+      console.warn("checkout stock_count unavailable (run the Phase 2 migration):", rowsError.message);
+      ({ data: rows, error: rowsError } = await sb
+        .from("ecobrew_products")
+        .select("slug, name, price, in_stock")
+        .in("slug", slugs));
+    }
 
     if (rowsError) {
       console.error("checkout product lookup error:", rowsError.message);
@@ -161,9 +208,15 @@ export async function POST(req: NextRequest) {
         { status: 500 },
       );
     }
-    const bySlug = new Map<string, { name: string; price: number; inStock: boolean }>();
+    const bySlug = new Map<string, { name: string; price: number; inStock: boolean; stockCount: number | null }>();
     for (const row of rows ?? []) {
-      bySlug.set(row.slug, { name: row.name ?? row.slug, price: Number(row.price), inStock: row.in_stock !== false });
+      const stockCount = sanitizeStockCount(row.stock_count);
+      bySlug.set(row.slug, {
+        name: row.name ?? row.slug,
+        price: Number(row.price),
+        inStock: effectiveInStock(row.in_stock !== false, stockCount),
+        stockCount,
+      });
     }
     for (const item of items) {
       const product = bySlug.get(item.slug);
@@ -180,23 +233,76 @@ export async function POST(req: NextRequest) {
         );
       }
     }
-    const subtotal =
+    const shortage = findStockShortage(
+      items,
+      new Map([...bySlug].map(([slug, p]) => [slug, p.stockCount])),
+    );
+    if (shortage) {
+      return NextResponse.json(
+        { ok: false, error: `Only ${shortage.available} of "${bySlug.get(shortage.slug)!.name}" left in stock — please reduce the quantity.` },
+        { status: 409 },
+      );
+    }
+    const merchandiseSubtotal =
       Math.round(
         items.reduce((sum, it) => sum + bySlug.get(it.slug)!.price * it.qty, 0) * 100,
       ) / 100;
-    if (subtotal > MAX_CART_SUBTOTAL_INR) {
+    // Shipping from the admin rules; `subtotal` stored below is the total
+    // charged (see store-rules.ts), breakdown in the customer JSON.
+    const totals = orderTotals(merchandiseSubtotal, rules);
+    if (merchandiseSubtotal > MAX_CART_SUBTOTAL_INR || totals.total > MAX_CART_SUBTOTAL_INR) {
       return NextResponse.json(
         { ok: false, error: "Order total exceeds the maximum allowed." },
         { status: 400 },
       );
     }
 
+    // Atomic stock decrement (row locks, all-or-nothing in the RPC) before
+    // the insert, only when something is tracked. If the RPC is missing or
+    // errors we fail the checkout rather than oversell; any insert failure
+    // below restocks exactly what was taken.
+    const hasTracked = items.some((it) => bySlug.get(it.slug)!.stockCount !== null);
+    let stockTaken = false;
+    const restock = async () => {
+      if (!stockTaken) return;
+      stockTaken = false;
+      const { error: restockError } = await sb.rpc("tearx_restock_stock", { p_items: items });
+      if (restockError) {
+        console.error("checkout RESTOCK FAILED (stock counts need manual correction):", restockError.message, items);
+      }
+    };
+    if (hasTracked) {
+      const { data: stockResult, error: stockError } = await sb.rpc("tearx_decrement_stock", { p_items: items });
+      if (stockError) {
+        console.error("checkout stock decrement error:", stockError.message);
+        return NextResponse.json(
+          { ok: false, error: "Could not verify stock. Please try again." },
+          { status: 500 },
+        );
+      }
+      const result = stockResult as { ok?: boolean; slug?: string; available?: number } | null;
+      if (!result?.ok) {
+        const name = result?.slug ? (bySlug.get(result.slug)?.name ?? result.slug) : "an item";
+        return NextResponse.json(
+          { ok: false, error: `Only ${result?.available ?? 0} of "${name}" left in stock — please reduce the quantity.` },
+          { status: 409 },
+        );
+      }
+      stockTaken = true;
+      pendingRestock = restock;
+    }
+
     const order: OrderRowShape & { idempotency_key?: string } = {
       id: generateOrderId(),
       user_id: userId,
       items,
-      subtotal,
-      customer: { ...customer, paymentMethod },
+      subtotal: totals.total,
+      customer: {
+        ...customer,
+        paymentMethod,
+        merchandiseSubtotal: totals.merchandiseSubtotal,
+        shippingFee: totals.shippingFee,
+      },
       payment_method: paymentMethod,
       created_at: new Date().toISOString(),
       status: "pending",
@@ -221,7 +327,11 @@ export async function POST(req: NextRequest) {
           .eq("user_id", userId)
           .eq("idempotency_key", idempotencyKey)
           .maybeSingle();
+        // The winner already took its stock; give this attempt's back.
+        await restock();
         if (existing) return orderResponse(existing as OrderRowShape);
+      } else {
+        await restock();
       }
       console.error("checkout insert error:", error.message);
       return NextResponse.json(
@@ -230,6 +340,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    pendingRestock = null; // order stored: the stock is legitimately sold
     await sendOrderConfirmationEmail({
       to: customer.email,
       orderId: order.id,
@@ -239,12 +350,15 @@ export async function POST(req: NextRequest) {
         qty: it.qty,
         price: bySlug.get(it.slug)!.price,
       })),
-      total: subtotal,
+      total: totals.total,
+      merchandiseSubtotal: totals.merchandiseSubtotal,
+      shippingFee: totals.shippingFee,
       paymentMethod,
     });
 
     return orderResponse(order);
   } catch (e) {
+    await pendingRestock?.().catch(() => { /* already logged in restock */ });
     console.error("checkout error", e);
     return NextResponse.json({ ok: false, error: "Server error." }, { status: 500 });
   }

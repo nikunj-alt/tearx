@@ -43,6 +43,7 @@ export async function POST(req: NextRequest) {
         image: resolveProductImage(p.image, p.slug),
         impact: p.impact,
         in_stock: p.inStock,
+        ...(p.stockCount !== undefined ? { stock_count: p.stockCount } : {}),
         featured: p.featured,
         related: p.related,
       },

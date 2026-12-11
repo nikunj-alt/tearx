@@ -22,7 +22,12 @@ export interface OrderRow {
   user_id: string | null;
   items: CartItem[];
   subtotal: number;
-  customer: CustomerDetails & { paymentMethod?: "cod" | "card" };
+  customer: CustomerDetails & {
+    paymentMethod?: "cod" | "card";
+    /** Phase 2 breakdown; `subtotal` column = total charged. */
+    merchandiseSubtotal?: number;
+    shippingFee?: number;
+  };
   payment_method?: "cod" | "card" | null;
   status: OrderStatus;
   delivery_date: string | null;
@@ -41,6 +46,8 @@ export interface ProductRow {
   image: string;
   impact: string;
   in_stock: boolean;
+  /** Null/absent = untracked (absent before the Phase 2 migration). */
+  stock_count?: number | null;
   featured: boolean;
   related: unknown[];
   created_at: string;

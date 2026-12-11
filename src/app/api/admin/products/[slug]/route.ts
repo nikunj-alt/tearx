@@ -49,6 +49,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
         image: p.image,
         impact: p.impact,
         in_stock: p.inStock,
+        ...(p.stockCount !== undefined ? { stock_count: p.stockCount } : {}),
         featured: p.featured,
         related: p.related,
       })

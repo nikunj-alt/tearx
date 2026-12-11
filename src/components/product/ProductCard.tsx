@@ -1,10 +1,15 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
 import type { Product } from "@/lib/types";
 import { categoryLabels } from "@/lib/data/products";
 import { formatINR } from "@/lib/utils";
+import { useSiteContent } from "@/hooks/useSiteContent";
+import { categoryLabel } from "@/lib/site-content";
 
 export default function ProductCard({ product }: { product: Product }) {
+  const c = useSiteContent();
   return (
     <Link
       href={`/products/${product.slug}`}
@@ -19,13 +24,13 @@ export default function ProductCard({ product }: { product: Product }) {
         />
         {!product.inStock && (
           <span className="absolute left-4 top-4 rounded-full bg-soil/85 px-3 py-1 text-xs font-medium text-oat">
-            Back soon
+            {c.product_back_soon}
           </span>
         )}
       </div>
       <div className="flex flex-1 flex-col p-6">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-tea">
-          {categoryLabels[product.category]}
+          {categoryLabel(c, product.category, categoryLabels[product.category])}
         </p>
         <h3 className="mt-2 font-display text-[1.35rem] font-medium text-leaf-deep">
           {product.name}
@@ -38,7 +43,7 @@ export default function ProductCard({ product }: { product: Product }) {
             {formatINR(product.price)}
           </span>
           <span className="text-sm font-semibold text-tea transition-transform duration-300 group-hover:translate-x-1">
-            View →
+            {c.product_view_label}
           </span>
         </div>
       </div>

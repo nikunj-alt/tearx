@@ -7,43 +7,26 @@ import Reveal from "@/components/ui/Reveal";
 import Button from "@/components/ui/Button";
 import { LeafIcon, ArrowRightIcon } from "@/components/icons";
 import BrandLogo from "@/components/ui/BrandLogo";
+import { useSiteContent } from "@/hooks/useSiteContent";
 
-const GUIDES = [
-  {
-    n: "01",
-    title: "The method",
-    eyebrow: "How it's made",
-    body: "Seven steps take the leaves left in a chai glass to a finished piece — collect, clean, dry, bind, press, shape, and finish. Every step is simple, safe, and uses no plastic.",
-    href: "/process",
-    cta: "See the 7 steps",
-  },
-  {
-    n: "02",
-    title: "Materials",
-    eyebrow: "What goes in",
-    body: "Used tea leaves (chaipatti) and natural binders — nothing else. No wax coating, no plastic filler, no dyes. The whole piece is compostable at end of life.",
-    href: "/about",
-    cta: "About our materials",
-  },
-  {
-    n: "03",
-    title: "Care & use",
-    eyebrow: "Looking after your piece",
-    body: "Keep it dry and out of direct sunlight for the longest life. It's sturdy enough for everyday desk use and, when you're done with it, it can go back to the earth.",
-    href: "/contact",
-    cta: "Ask us anything",
-  },
-];
+// Fixed three cards (admin edits their words; links stay in code).
+const GUIDE_HREFS = ["/process", "/about", "/contact"];
 
 export default function GuidesPage() {
+  const c = useSiteContent();
+  const GUIDES = ([1, 2, 3] as const).map((n, i) => ({
+    n: `0${n}`, href: GUIDE_HREFS[i],
+    eyebrow: c[`guide_${n}_eyebrow`], title: c[`guide_${n}_title`],
+    body: c[`guide_${n}_body`], cta: c[`guide_${n}_cta`],
+  }));
   return (
     <Container className="py-16 sm:py-24">
       <Reveal>
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
           <SectionHeading
-            tag="Guides · Field notes"
-            title="How TeaRX works"
-            subtitle="Three short guides: the method, the materials, and how to care for what you own."
+            tag={c.guides_tag}
+            title={c.guides_title}
+            subtitle={c.guides_subtitle}
           />
           <BrandLogo className="h-14 w-14 ring-2 ring-leaf-deep/15 shadow-soft" sizes="56px" />
         </div>
@@ -72,9 +55,9 @@ export default function GuidesPage() {
       </div>
 
       <Reveal className="mt-14 text-center">
-        <p className="text-sm text-stone">Still curious? The full story is one page away.</p>
+        <p className="text-sm text-stone">{c.guides_footer_note}</p>
         <Link href="/about" className="mt-5 inline-block">
-          <Button variant="outline" fullWidth={false}>Read our story</Button>
+          <Button variant="outline" fullWidth={false}>{c.guides_footer_cta}</Button>
         </Link>
       </Reveal>
     </Container>

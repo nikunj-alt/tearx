@@ -1,22 +1,17 @@
-import type { Metadata } from "next";
 import Container from "@/components/layout/Container";
-import SectionHeading from "@/components/ui/SectionHeading";
+import { ContentHeading } from "@/components/content/SiteContent";
 import CheckoutSteps from "@/components/checkout/CheckoutSteps";
 import BrandLogo from "@/components/ui/BrandLogo";
 
-export const metadata: Metadata = {
-  title: "Checkout — TeaRX",
-  description: "Simulated checkout for TeaRX products.",
-};
+import { contentMetadata } from "@/lib/server/seo";
+
+export const generateMetadata = () => contentMetadata("seo_checkout_title", "seo_checkout_description");
 
 export default function CheckoutPage() {
   return (
     <Container className="max-w-3xl py-16 sm:py-24">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <SectionHeading
-          title="Checkout"
-          subtitle="Secure checkout — review your order and confirm."
-        />
+        <ContentHeading title="checkout_heading_title" subtitle="checkout_heading_subtitle" />
         <BrandLogo className="h-14 w-14 ring-2 ring-leaf-deep/15 shadow-soft" sizes="56px" />
       </div>
       <div className="mt-10">

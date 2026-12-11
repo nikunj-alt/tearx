@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { NAV_LINKS } from "@/lib/constants";
 import { useSiteContent } from "@/hooks/useSiteContent";
+import { NAV_CONTENT_KEYS } from "@/lib/site-content";
 import BrandLogo from "@/components/ui/BrandLogo";
 import Container from "./Container";
 
@@ -43,30 +44,30 @@ export default function Footer() {
           </div>
 
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-tea">Explore</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-tea">{c.footer_explore_title}</h3>
             <ul className="mt-3 space-y-2 text-xs">
               {NAV_LINKS.map((link) => (
                 <li key={link.href}>
                   <Link href={link.href} className="text-stone hover:text-white transition-colors">
-                    {link.label}
+                    {c[NAV_CONTENT_KEYS[link.href]] ?? link.label}
                   </Link>
                 </li>
               ))}
               <li>
                 <Link href="/my-orders" className="text-stone hover:text-white transition-colors">
-                  My Orders
+                  {c.header_my_orders}
                 </Link>
               </li>
               <li>
                 <Link href="/find-us" className="text-stone hover:text-white transition-colors">
-                  Find Us
+                  {c.nav_find_us}
                 </Link>
               </li>
             </ul>
           </div>
 
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-tea">Advisory & Contact</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-tea">{c.footer_contact_title}</h3>
             <ul className="mt-3 space-y-2 text-xs text-stone">
               <li>
                 <a href={`mailto:${c.contact_email}`} className="hover:text-white transition-colors">
@@ -76,10 +77,10 @@ export default function Footer() {
               <li>
                 <a href={c.instagram_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 hover:text-white transition-colors" aria-label="TeaRX on Instagram">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r="0.6" fill="currentColor" stroke="none" /></svg>
-                  Instagram {c.instagram_handle}
+                  {c.footer_instagram_label} {c.instagram_handle}
                 </a>
               </li>
-              <li>Customer Care Team</li>
+              <li>{c.footer_customer_care}</li>
               <li>{c.footer_location}</li>
             </ul>
           </div>
@@ -90,9 +91,9 @@ export default function Footer() {
               {c.footer_promise}
             </p>
             <div className="mt-4 rounded-xl bg-white/5 p-3 border border-white/5">
-              <p className="text-[11px] font-medium text-white/90">Curious about the recipe?</p>
+              <p className="text-[11px] font-medium text-white/90">{c.footer_recipe_title}</p>
               <Link href="/process" className="text-[11px] text-emerald-300 hover:underline mt-0.5 inline-block">
-                View our open-source method &rarr;
+                {c.footer_recipe_cta}
               </Link>
             </div>
           </div>
@@ -111,7 +112,7 @@ export default function Footer() {
                 textShadow: "0 0 80px rgba(30,122,95,0.2)",
               }}
             >
-              TEARX
+              {c.footer_banner}
             </span>
             <div className="mt-[-2vw] sm:mt-[-2.5vw] flex items-center justify-center gap-3">
               <span className="h-px w-12 sm:w-24 bg-tea/40" />
@@ -128,10 +129,10 @@ export default function Footer() {
           <span>{c.footer_copyright}</span>
           <div className="flex items-center gap-4">
             <Link href="/cookie-policy" className="hover:text-white transition-colors">
-              Cookie Policy
+              {c.footer_cookie_label}
             </Link>
             <span>&bull;</span>
-            <span>Zero Plastic &bull; 100% Chai Waste</span>
+            <span>{c.footer_bottom_line}</span>
           </div>
         </div>
       </Container>

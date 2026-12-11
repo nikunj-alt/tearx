@@ -10,6 +10,8 @@ export interface Product {
   image: string; // path under /public/products
   impact?: string; // e.g. "≈ 40 cups of chaipatti per stand"
   inStock: boolean;
+  /** Units on hand; null = untracked (inStock flag alone decides). */
+  stockCount: number | null;
   featured?: boolean;
   related?: string[];
 }
@@ -37,7 +39,11 @@ export interface Order {
   id: string;
   userId?: string; // owning account's unique ID (when logged in)
   items: CartItem[];
+  /** Total charged (merchandise + shipping) — the column every reader
+   *  already treats as the order total. Breakdown below, when recorded. */
   subtotal: number;
+  merchandiseSubtotal?: number;
+  shippingFee?: number;
   customer: CustomerDetails;
   createdAt: string;
   status: OrderStatus; // lifecycle, managed from the admin panel

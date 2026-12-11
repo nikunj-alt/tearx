@@ -1,54 +1,32 @@
+"use client";
+
 import Link from "next/link";
 import Container from "@/components/layout/Container";
 import SectionHeading from "@/components/ui/SectionHeading";
 import Button from "@/components/ui/Button";
-import { CONTACT_EMAIL } from "@/lib/constants";
+import { useSiteContent } from "@/hooks/useSiteContent";
 import { LeafIcon, ArrowRightIcon } from "@/components/icons";
 import LiveLocationButton from "@/components/location/LiveLocationButton";
 import BrandLogo from "@/components/ui/BrandLogo";
 
-interface Place {
-  kind: string;
-  title: string;
-  body: string;
-  href: string;
-  cta: string;
-  external?: boolean;
-}
-
-const PLACES: Place[] = [
-  {
-    kind: "Online",
-    title: "The TeaRX shop",
-    body: "The whole range lives here — browse, and order from the site.",
-    href: "/products",
-    cta: "Browse the market",
-  },
-  {
-    kind: "Event",
-    title: "Our Studio",
-    body: "Visit our Indore studio to see how used tea leaves become finished goods — and meet the team behind them.",
-    href: "/about",
-    cta: "About us",
-  },
-  {
-    kind: "Direct",
-    title: "Reach us",
-    body: "For questions about an order or the project, write to us — we read everything.",
-    href: `mailto:${CONTACT_EMAIL}`,
-    cta: "Send a message",
-    external: true,
-  },
-];
+// Fixed three cards; destinations stay in code (card 3 mails the editable
+// contact email), the words are admin-editable.
 
 export default function FindUsPage() {
+  const c = useSiteContent();
+  const PLACES = ([1, 2, 3] as const).map((n) => ({
+    kind: c[`find_us_${n}_kind`], title: c[`find_us_${n}_title`],
+    body: c[`find_us_${n}_body`], cta: c[`find_us_${n}_cta`],
+    href: n === 1 ? "/products" : n === 2 ? "/about" : `mailto:${c.contact_email}`,
+    external: n === 3,
+  }));
   return (
     <Container className="py-16 sm:py-24">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
         <SectionHeading
-          tag="Find us"
-          title="Where to find TeaRX"
-          subtitle="Online, in-store, or by email — pick whichever is easiest."
+          tag={c.find_us_tag}
+          title={c.find_us_title}
+          subtitle={c.find_us_subtitle}
         />
         <BrandLogo className="h-14 w-14 ring-2 ring-leaf-deep/15 shadow-soft" sizes="56px" />
       </div>
@@ -82,10 +60,10 @@ export default function FindUsPage() {
 
       <div className="mt-14">
         <div className="glass mx-auto max-w-lg rounded-biophilic p-7 text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-tea">Getting here</p>
-          <h2 className="mt-2 font-display text-2xl font-medium text-leaf-deep">Use your live location</h2>
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-tea">{c.find_us_location_tag}</p>
+          <h2 className="mt-2 font-display text-2xl font-medium text-leaf-deep">{c.find_us_location_title}</h2>
           <p className="mt-3 text-sm leading-relaxed text-moss">
-            Capture where you are — it&apos;s saved on this device and ready to reuse at checkout or sign-up.
+            {c.find_us_location_body}
           </p>
           <div className="mt-6 flex justify-center">
             <LiveLocationButton />
@@ -94,9 +72,9 @@ export default function FindUsPage() {
       </div>
 
       <div className="mt-14 text-center">
-        <p className="text-sm text-stone">Prefer to just look at the products first?</p>
+        <p className="text-sm text-stone">{c.find_us_footer_note}</p>
         <Link href="/products" className="mt-5 inline-block">
-          <Button>Shop the range</Button>
+          <Button>{c.find_us_footer_cta}</Button>
         </Link>
       </div>
     </Container>

@@ -5,7 +5,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { useAppSettings } from "@/context/AppSettingsContext";
 import { useProductCatalog } from "@/components/product/ProductCatalogProvider";
-import { processSteps } from "@/lib/data/process";
+import { useSiteContent } from "@/hooks/useSiteContent";
+import { processStepsFrom } from "@/lib/site-content";
 import BrandLogo from "@/components/ui/BrandLogo";
 
 export default function QuickSearchModal() {
@@ -13,6 +14,8 @@ export default function QuickSearchModal() {
   const { products } = useProductCatalog();
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const c = useSiteContent();
+  const processSteps = processStepsFrom(c);
 
   useEffect(() => {
     if (isSearchOpen) {
@@ -87,7 +90,7 @@ export default function QuickSearchModal() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search products, circular crafts, 7-step method..."
+            placeholder={c.search_placeholder}
             className="w-full bg-transparent text-base sm:text-lg font-medium text-soil placeholder:text-stone/60 focus:outline-none"
           />
           {query && (
@@ -111,13 +114,13 @@ export default function QuickSearchModal() {
           {/* Products section */}
           <div>
             <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-tea mb-2">
-              <span>Products ({filteredProducts.length})</span>
+              <span>{c.search_products_label} ({filteredProducts.length})</span>
               <Link href="/products" onClick={closeSearch} className="text-leaf-deep hover:underline">
-                View all &rarr;
+                {c.search_view_all}
               </Link>
             </div>
             {filteredProducts.length === 0 ? (
-              <p className="text-xs text-stone py-2">No matching pieces found.</p>
+              <p className="text-xs text-stone py-2">{c.search_empty}</p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {filteredProducts.map((p) => (
@@ -149,9 +152,9 @@ export default function QuickSearchModal() {
           {/* Process & Knowledge section */}
           <div>
             <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-tea mb-2">
-              <span>The 7-Step Method</span>
+              <span>{c.search_method_label}</span>
               <Link href="/process" onClick={closeSearch} className="text-leaf-deep hover:underline">
-                Explore full process &rarr;
+                {c.search_method_cta}
               </Link>
             </div>
             <div className="space-y-1.5">
@@ -177,7 +180,7 @@ export default function QuickSearchModal() {
           {/* Quick Links */}
           <div className="border-t border-leaf-deep/10 pt-3">
             <span className="text-xs font-semibold uppercase tracking-wider text-stone mb-2 block">
-              Quick Navigation
+              {c.search_quick_label}
             </span>
             <div className="flex flex-wrap gap-2 text-xs">
               <Link
@@ -185,35 +188,35 @@ export default function QuickSearchModal() {
                 onClick={closeSearch}
                 className="rounded-full bg-white/70 px-3 py-1 text-leaf-deep hover:bg-sprout hover:text-white transition-colors"
               >
-                Shop Range
+                {c.search_shop_link}
               </Link>
               <Link
                 href="/process"
                 onClick={closeSearch}
                 className="rounded-full bg-white/70 px-3 py-1 text-leaf-deep hover:bg-sprout hover:text-white transition-colors"
               >
-                How It&apos;s Made
+                {c.search_process_link}
               </Link>
               <Link
                 href="/about"
                 onClick={closeSearch}
                 className="rounded-full bg-white/70 px-3 py-1 text-leaf-deep hover:bg-sprout hover:text-white transition-colors"
               >
-                Our Story
+                {c.nav_about}
               </Link>
               <Link
                 href="/find-us"
                 onClick={closeSearch}
                 className="rounded-full bg-white/70 px-3 py-1 text-leaf-deep hover:bg-sprout hover:text-white transition-colors"
               >
-                Find Us
+                {c.nav_find_us}
               </Link>
               <Link
                 href="/contact"
                 onClick={closeSearch}
                 className="rounded-full bg-white/70 px-3 py-1 text-leaf-deep hover:bg-sprout hover:text-white transition-colors"
               >
-                Help & Contact
+                {c.search_contact_link}
               </Link>
             </div>
           </div>
@@ -224,7 +227,7 @@ export default function QuickSearchModal() {
           <span>Press <kbd className="rounded bg-black/5 px-1 py-0.5 font-mono">ESC</kbd> to close</span>
           <span className="flex items-center gap-1.5 font-medium text-leaf-deep">
             <BrandLogo className="h-5 w-5 ring-1 ring-leaf-deep/20" sizes="20px" />
-            TeaRX Search
+            {c.store_name} Search
           </span>
         </div>
       </div>

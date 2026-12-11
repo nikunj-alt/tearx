@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Bricolage_Grotesque, Inter, Cormorant_Garamond } from "next/font/google";
 import "./globals.css";
@@ -27,16 +26,19 @@ const cormorant = Cormorant_Garamond({
 });
 
 import { AppSettingsProvider } from "@/context/AppSettingsContext";
+import { seoContent } from "@/lib/server/seo";
 
-export const metadata: Metadata = {
-  title: "TeaRX — Used tea leaves make useful things",
-  description:
-    "TeaRX is an independent brand that upcycles waste tea leaves into pen stands, stationery, and decor. Circular home & desk goods, made in India.",
-  icons: {
-    icon: "/favicon.ico",
-    apple: "/assets/aistudio/tearx_logo_4ef86950.webp",
-  },
-};
+export async function generateMetadata() {
+  const c = await seoContent();
+  return {
+    title: c.seo_home_title,
+    description: c.seo_home_description,
+    icons: {
+      icon: "/favicon.ico",
+      apple: "/assets/aistudio/tearx_logo_4ef86950.webp",
+    },
+  };
+}
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

@@ -1,0 +1,100 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import {
+  CATEGORY_CONTENT_KEYS, CONTENT_DEFAULTS, CONTENT_EDITOR_GROUPS, CONTENT_FIELDS,
+  CONTENT_KEYS, LONG_CONTENT_KEYS, NAV_CONTENT_KEYS, RULE_CONTENT_KEYS,
+  categoryLabel, contentFieldLabel, mergeContent, normalizeContentValue, processStepsFrom,
+  type ContentKey,
+} from "../src/lib/site-content.ts";
+import { HOME_STATS, NAV_LINKS } from "../src/lib/constants.ts";
+import { processSteps } from "../src/lib/data/process.ts";
+import { JOURNAL_POSTS } from "../src/lib/data/journal.ts";
+import { categoryLabels } from "../src/lib/data/products.ts";
+
+test("every key fits the DB constraint and is editable exactly once", () => {
+  for (const key of CONTENT_KEYS) {
+    assert.match(key, /^[a-z0-9_]{1,64}$/, key);
+    assert.ok(CONTENT_DEFAULTS[key].length <= 8000, key);
+  }
+  const fieldKeys = CONTENT_FIELDS.map((f) => f.key);
+  assert.equal(new Set(fieldKeys).size, fieldKeys.length, "duplicate editor field");
+  // Text fields + dedicated rule controls cover all keys, with no overlap.
+  assert.deepEqual([...fieldKeys, ...RULE_CONTENT_KEYS].sort(), [...CONTENT_KEYS].sort());
+  for (const f of CONTENT_FIELDS) {
+    assert.ok(f.label.trim(), f.key);
+    assert.ok(f.group === "Settings" || (CONTENT_EDITOR_GROUPS as readonly string[]).includes(f.group), f.key);
+  }
+  for (const g of CONTENT_EDITOR_GROUPS) assert.ok(CONTENT_FIELDS.some((f) => f.group === g), g);
+});
+
+test("defaults are the exact shipped nav/stats/process/journal/category text", () => {
+  for (const link of NAV_LINKS) assert.equal(CONTENT_DEFAULTS[NAV_CONTENT_KEYS[link.href]], link.label);
+  HOME_STATS.forEach((s, i) => {
+    assert.equal(CONTENT_DEFAULTS[`home_stat_${i + 1}_value` as ContentKey], s.value);
+    assert.equal(CONTENT_DEFAULTS[`home_stat_${i + 1}_label` as ContentKey], s.label);
+  });
+  assert.deepEqual(processStepsFrom({ ...CONTENT_DEFAULTS }), processSteps);
+  JOURNAL_POSTS.forEach((post, i) => {
+    const n = i + 1;
+    assert.equal(CONTENT_DEFAULTS[`journal_${n}_tag` as ContentKey], post.tag);
+    assert.equal(CONTENT_DEFAULTS[`journal_${n}_title` as ContentKey], post.title);
+    assert.equal(CONTENT_DEFAULTS[`journal_${n}_excerpt` as ContentKey], post.excerpt);
+    assert.equal(CONTENT_DEFAULTS[`journal_${n}_body` as ContentKey], post.body.join("\n\n"));
+  });
+  for (const [slug, label] of Object.entries(categoryLabels)) {
+    assert.equal(CONTENT_DEFAULTS[CATEGORY_CONTENT_KEYS[slug]], label);
+    assert.equal(categoryLabel({ ...CONTENT_DEFAULTS }, slug, "x"), label);
+  }
+  assert.equal(categoryLabel({ ...CONTENT_DEFAULTS }, "unknown", "x"), "x");
+});
+
+test("SEO defaults preserve shipped and inherited metadata", () => {
+  assert.equal(CONTENT_DEFAULTS.seo_home_title, "TeaRX — Used tea leaves make useful things");
+  assert.equal(CONTENT_DEFAULTS.seo_shop_title, "Shop — TeaRX");
+  assert.equal(CONTENT_DEFAULTS.seo_checkout_description, "Simulated checkout for TeaRX products.");
+  assert.equal(CONTENT_DEFAULTS.seo_product_suffix, "— TeaRX");
+  // Contact/find-us had none of their own; guides/journal/help had no description.
+  for (const k of ["seo_contact_title", "seo_find_us_title"] as ContentKey[])
+    assert.equal(CONTENT_DEFAULTS[k], CONTENT_DEFAULTS.seo_home_title);
+  for (const k of ["seo_guides_description", "seo_journal_description", "seo_help_description", "seo_contact_description", "seo_find_us_description"] as ContentKey[])
+    assert.equal(CONTENT_DEFAULTS[k], CONTENT_DEFAULTS.seo_home_description);
+  for (const k of CONTENT_KEYS.filter((k) => k.startsWith("seo_"))) assert.ok(CONTENT_DEFAULTS[k].trim(), k);
+});
+
+test("long copy keeps line breaks; rule keys have human labels; blanks fall back", () => {
+  for (const k of ["journal_1_body", "cookie_dont_items", "process_step_1_body", "guide_1_body"] as ContentKey[])
+    assert.ok(LONG_CONTENT_KEYS.includes(k), k);
+  assert.equal(normalizeContentValue("cookie_dont_items", " a\nb "), "a\nb");
+  assert.equal(normalizeContentValue("nav_home", "  My   Home "), "My Home");
+  for (const k of RULE_CONTENT_KEYS) assert.match(contentFieldLabel(k), /^Settings — /);
+  const merged = mergeContent([
+    { key: "nav_home", value: "  " }, { key: "guide_1_title", value: "Edited" },
+    { key: "nope", value: "x" },
+  ]);
+  assert.equal(merged.nav_home, "Home");
+  assert.equal(merged.guide_1_title, "Edited");
+});
+
+test("no content key is dead: each is read outside site-content (or via a key family)", () => {
+  const files: string[] = [];
+  const walk = (dir: string) => readdirSync(dir).forEach((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walk(p);
+    else if (/\.tsx?$/.test(p) && !p.endsWith("lib/site-content.ts")) files.push(readFileSync(p, "utf8"));
+  });
+  walk("src");
+  const code = files.join("\n");
+  // Indexed families are read with template keys, e.g. `guide_${n}_title`.
+  const families = [...code.matchAll(/`([a-z0-9_]*)\$\{[^}]+\}([a-z0-9_]*)`/g)]
+    .map((m) => new RegExp(`^${m[1]}[0-9]+${m[2]}$`));
+  const dead = CONTENT_KEYS.filter((k) =>
+    !code.includes(k) && !families.some((r) => r.test(k))
+    // nav/category labels are reached through the maps in site-content
+    && !Object.values(NAV_CONTENT_KEYS).includes(k)
+    && !Object.values(CATEGORY_CONTENT_KEYS).includes(k)
+    // process steps via processStepsFrom
+    && !/^process_step_\d_/.test(k));
+  assert.deepEqual(dead, []);
+});

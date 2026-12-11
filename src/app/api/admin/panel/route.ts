@@ -10,6 +10,7 @@ import {
   type ContentKey,
 } from "@/lib/site-content";
 import { UUID_RE, isValidEmail } from "@/lib/validation";
+import { normalizeRuleContentValue } from "@/lib/store-rules";
 
 /**
  * Admin panel data + actions that the older routes don't cover: users
@@ -152,10 +153,17 @@ export async function POST(req: Request) {
         for (const [key, value] of Object.entries(values)) {
           if (!CONTENT_KEYS.includes(key as ContentKey)) return bad(`Unknown content field: ${key}.`);
           if (typeof value !== "string" || value.length > 8000) return bad(`${contentFieldLabel(key)} is invalid or too long (max 8000 characters).`);
-          const v = normalizeContentValue(key as ContentKey, value);
+          let v = normalizeContentValue(key as ContentKey, value);
           if (!v && key !== "help_note") return bad(`${contentFieldLabel(key)} cannot be empty.`);
           if (key === "contact_email" && !isValidEmail(v)) return bad("Contact email is not a valid email.");
-          if (key === "cod_enabled" && v !== "true" && v !== "false") return bad("COD toggle must be true or false.");
+          // Store rules (payment toggles, shipping, low stock): bounded
+          // whole numbers / exact booleans, stored canonicalized. Both
+          // payment methods off is allowed on purpose — checkout shows a
+          // clear unavailable state and the server rejects new orders, so
+          // it works as a deliberate store-closed switch.
+          const rule = normalizeRuleContentValue(key, v);
+          if (rule && "error" in rule) return bad(rule.error);
+          if (rule) v = rule.value;
           if (key === "instagram_url") {
             let ok = false;
             try { const u = new URL(v); ok = u.protocol === "https:" && /(^|\.)instagram\.com$/.test(u.hostname); } catch { ok = false; }

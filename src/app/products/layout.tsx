@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
 import type { ReactNode } from "react";
-export const metadata: Metadata = { title: "Shop — TeaRX", description: "Handcrafted goods upcycled from used tea leaves." };
+import { contentMetadata } from "@/lib/server/seo";
+export const generateMetadata = () => contentMetadata("seo_shop_title", "seo_shop_description");
 export default function Layout({ children }: { children: ReactNode }) { return children; }

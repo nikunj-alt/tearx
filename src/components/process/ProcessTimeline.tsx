@@ -1,6 +1,10 @@
-import { processSteps } from "@/lib/data/process";
+"use client";
+
+import { useSiteContent } from "@/hooks/useSiteContent";
+import { processStepsFrom } from "@/lib/site-content";
 
 export default function ProcessTimeline() {
+  const processSteps = processStepsFrom(useSiteContent());
   return (
     <ol className="relative">
       <div className="absolute left-[22px] top-2 bottom-2 w-px bg-moss/25" aria-hidden="true" />

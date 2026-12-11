@@ -1,4 +1,5 @@
 import type { CartItem, Category, CustomerDetails, OrderStatus } from "./types";
+import { MAX_STOCK_COUNT } from "./store-rules.ts";
 
 /** Pure validation helpers shared by API routes, the client, and tests. */
 
@@ -96,6 +97,8 @@ export interface ValidatedProduct {
   image: string;
   impact: string;
   inStock: boolean;
+  /** undefined = not supplied (leave the stored count); null = untracked. */
+  stockCount: number | null | undefined;
   featured: boolean;
   related: string[];
 }
@@ -176,6 +179,20 @@ export function validateProductInput(
   if (shortDescription === null || description === null || impact === null) {
     return { error: "Product text fields are too long." };
   }
+  // Stock count: absent = not supplied (an old payload must not wipe a
+  // tracked count); null/empty admin field = untracked; anything else must
+  // be a whole unit count.
+  const stockRaw = raw.stockCount;
+  let stockCount: number | null | undefined = stockRaw === undefined ? undefined : null;
+  if (stockRaw !== undefined && stockRaw !== null && stockRaw !== "") {
+    const n = typeof stockRaw === "string" && /^\d+$/.test(stockRaw.trim())
+      ? Number(stockRaw.trim())
+      : stockRaw;
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > MAX_STOCK_COUNT) {
+      return { error: `Stock count must be a whole number between 0 and ${MAX_STOCK_COUNT}, or empty for untracked.` };
+    }
+    stockCount = n;
+  }
   return {
     product: {
       slug,
@@ -186,7 +203,9 @@ export function validateProductInput(
       description,
       image,
       impact,
-      inStock: raw.inStock !== false,
+      // Tracked stock is the source of truth on save: 0 is out, units are in.
+      inStock: typeof stockCount === "number" ? stockCount > 0 : raw.inStock !== false,
+      stockCount,
       featured: raw.featured === true,
       related: [...new Set(related as string[])],
     },

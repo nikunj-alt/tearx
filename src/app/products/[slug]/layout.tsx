@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
 import { products } from "@/lib/data/products";
+import { seoContent } from "@/lib/server/seo";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const product = products.find((p) => p.slug === slug);
-  return product ? { title: `${product.name} — TeaRX`, description: product.shortDescription } : { title: "Product — TeaRX" };
+  // Product-driven, with an editable suffix. Unknown slug keeps title-only
+  // metadata, so the shop description is still inherited as before.
+  const { seo_product_suffix } = await seoContent();
+  return product
+    ? { title: `${product.name} ${seo_product_suffix}`, description: product.shortDescription }
+    : { title: `Product ${seo_product_suffix}` };
 }
 
 import type { ReactNode } from "react";

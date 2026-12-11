@@ -3,6 +3,7 @@ import { supabase, isSupabaseConfigured } from "../supabase";
 import type { ContactMessage, Order, OrderStatus } from "../types";
 import { sanitizeOrderItems, sanitizeOrderStatus } from "../validation";
 import type { ContactRow, OrderRow } from "../supabase-types";
+import { orderBreakdown } from "../store-rules";
 
 const db = supabase as SupabaseClient;
 
@@ -12,6 +13,7 @@ function mapOrder(row: OrderRow): Order {
     userId: row.user_id ?? undefined,
     items: sanitizeOrderItems(row.items),
     subtotal: Number(row.subtotal ?? 0),
+    ...orderBreakdown(row.customer),
     customer: row.customer ?? ({} as Order["customer"]),
     createdAt: row.created_at,
     status: sanitizeOrderStatus(row.status),

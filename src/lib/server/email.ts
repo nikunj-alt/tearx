@@ -24,7 +24,10 @@ export interface OrderEmail {
   orderId: string;
   customerName: string;
   items: OrderEmailItem[];
+  /** Total charged (merchandise + shipping). */
   total: number;
+  merchandiseSubtotal?: number;
+  shippingFee?: number;
   paymentMethod: "cod" | "card";
 }
 
@@ -55,7 +58,13 @@ export function orderEmailText(order: OrderEmail): { subject: string; text: stri
       "",
       ...lines,
       "",
-      `Total: ${inr(order.total)} (shipping & taxes included)`,
+      ...(order.merchandiseSubtotal !== undefined && order.shippingFee !== undefined
+        ? [
+            `Subtotal: ${inr(order.merchandiseSubtotal)}`,
+            `Shipping: ${order.shippingFee > 0 ? inr(order.shippingFee) : "Free"}`,
+            `Total: ${inr(order.total)} (taxes included)`,
+          ]
+        : [`Total: ${inr(order.total)} (shipping & taxes included)`]),
       payment,
       "",
       "Turning chai waste into worth — don't waste it, transform it.",

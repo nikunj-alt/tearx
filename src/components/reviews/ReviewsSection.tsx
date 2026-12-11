@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import Button from "@/components/ui/Button";
+import { useSiteContent } from "@/hooks/useSiteContent";
 
 interface Review {
   id: string;
@@ -24,6 +25,7 @@ function Stars({ rating }: { rating: number }) {
 
 export default function ReviewsSection({ productSlug }: { productSlug?: string }) {
   const { user } = useAuth();
+  const c = useSiteContent();
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [rating, setRating] = useState(5);
@@ -73,12 +75,12 @@ export default function ReviewsSection({ productSlug }: { productSlug?: string }
   return (
     <section className="py-16 sm:py-24 bg-oat" aria-label="Customer reviews">
       <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
-        <h2 className="font-display text-3xl font-bold text-soil">Customer reviews</h2>
-        <p className="mt-2 text-sm text-moss">Real reviews from TeaRX customers.</p>
+        <h2 className="font-display text-3xl font-bold text-soil">{c.reviews_title}</h2>
+        <p className="mt-2 text-sm text-moss">{c.reviews_subtitle}</p>
 
         {loaded && reviews.length === 0 ? (
           <p className="mt-8 rounded-2xl bg-white/60 px-5 py-4 text-sm text-moss ring-1 ring-leaf-deep/8">
-            No reviews yet — be the first to share how your TeaRX piece feels at home.
+            {c.reviews_empty}
           </p>
         ) : (
           <ul className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -94,7 +96,7 @@ export default function ReviewsSection({ productSlug }: { productSlug?: string }
 
         {user ? (
           <div className="mt-10 rounded-2xl bg-white/60 p-5 ring-1 ring-leaf-deep/8">
-            <h3 className="text-sm font-semibold text-leaf-deep">Write a review</h3>
+            <h3 className="text-sm font-semibold text-leaf-deep">{c.reviews_write_title}</h3>
             <div className="mt-3 flex items-center gap-2" role="radiogroup" aria-label="Your rating">
               {[1, 2, 3, 4, 5].map((value) => (
                 <button
@@ -115,18 +117,18 @@ export default function ReviewsSection({ productSlug }: { productSlug?: string }
               onChange={(e) => setText(e.target.value)}
               maxLength={1000}
               rows={3}
-              placeholder="How is your TeaRX piece holding up?"
+              placeholder={c.reviews_placeholder}
               className="mt-3 w-full rounded-xl border border-moss/25 bg-white/70 px-4 py-3 text-sm text-leaf-deep outline-none focus:border-sprout"
             />
             {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
             <div className="mt-3">
               <Button onClick={submit} disabled={submitting || text.trim().length < 3}>
-                {submitting ? "Posting…" : "Post review"}
+                {submitting ? "Posting…" : c.reviews_post_button}
               </Button>
             </div>
           </div>
         ) : (
-          <p className="mt-8 text-sm text-moss">Sign in to write a review.</p>
+          <p className="mt-8 text-sm text-moss">{c.reviews_sign_in_prompt}</p>
         )}
       </div>
     </section>

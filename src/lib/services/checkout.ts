@@ -7,15 +7,19 @@ import type { CartItem, CustomerDetails, Order, PaymentMethod } from "../types";
  * httpOnly session cookie), so no client-side code talks to the orders table.
  */
 
+/** `subtotal` is the total charged (merchandise + shipping), matching the
+ *  stored column; the server recomputes all of it and ignores these. */
 export function buildOrderFromCart(
   items: CartItem[],
   customer: CustomerDetails,
   subtotal: number,
   paymentMethod: PaymentMethod = "cod",
+  breakdown?: { merchandiseSubtotal: number; shippingFee: number },
 ): Omit<Order, "id" | "createdAt"> {
   return {
     items,
     subtotal,
+    ...breakdown,
     customer,
     status: "pending",
     deliveryDate: null,

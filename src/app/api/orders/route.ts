@@ -6,6 +6,7 @@ import { resolveRequestUserId } from "@/lib/server/users";
 import type { Order } from "@/lib/types";
 import { sanitizeOrderItems, sanitizeOrderStatus } from "@/lib/validation";
 import type { OrderRow } from "@/lib/supabase-types";
+import { orderBreakdown } from "@/lib/store-rules";
 
 function mapOrder(row: OrderRow): Order {
   return {
@@ -13,6 +14,7 @@ function mapOrder(row: OrderRow): Order {
     userId: row.user_id ?? undefined,
     items: sanitizeOrderItems(row.items),
     subtotal: Number(row.subtotal ?? 0),
+    ...orderBreakdown(row.customer),
     customer: row.customer ?? {},
     createdAt: row.created_at,
     status: sanitizeOrderStatus(row.status),
