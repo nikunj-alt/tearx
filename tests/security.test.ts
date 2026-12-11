@@ -258,3 +258,27 @@ test("content save keeps newlines in long fields, collapses single-line ones", (
   const saved = normalizeContentValue("about_body", "a\n\nb");
   assert.equal(mergeContent([{ key: "about_body", value: saved }]).about_body, "a\n\nb");
 });
+
+test("admin role is not Google-only, safeguards stay", () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+  const role = read("../src/lib/server/admin-role.ts");
+  const panel = read("../src/app/api/admin/panel/route.ts");
+  const page = read("../src/app/admin/page.tsx");
+  // Local password session and Google session both resolve to a DB row.
+  assert.ok(role.includes("getAccountSession"));
+  assert.ok(role.includes("getSessionUser"));
+  assert.ok(role.includes('r.role === "admin"'));
+  // A local cookie never stands in for a Google-linked row, no hashes read.
+  assert.ok(role.includes("!local.data.supabase_auth_id"));
+  assert.ok(!role.includes("password,") && !panel.includes("password,"));
+  // No Google-only promotion gate anywhere in API or UI.
+  for (const src of [role, panel, page]) {
+    assert.ok(!src.includes("Only Google-linked"));
+    assert.ok(!src.includes("Google-linked accounts only"));
+    assert.ok(!src.includes("disabled={!u.googleLinked}"));
+  }
+  // Safeguards: admin-only handler, no self-demote, no last-admin demote.
+  assert.ok(panel.includes("adminGuard()"));
+  assert.ok(panel.includes("You cannot demote yourself."));
+  assert.ok(panel.includes("Cannot demote the last admin."));
+});

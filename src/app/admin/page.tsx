@@ -12,6 +12,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { LayoutGrid, ShoppingBag, Package, Users as UsersIcon, Star, Inbox, FileText, Settings as SettingsIcon, Search, Bell, Plus, RefreshCw } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
+import AccountModal from "@/components/auth/AccountModal";
 import BrandLogo from "@/components/ui/BrandLogo";
 import { categoryLabels } from "@/lib/data/products";
 import { CONTENT_FIELDS, type SiteContent } from "@/lib/site-content";
@@ -49,21 +50,25 @@ async function api(path: string, init?: RequestInit) {
 const post = (path: string, body: unknown) => api(path, { method: "POST", body: JSON.stringify(body) });
 
 export default function AdminPage() {
-  const { user, signIn, signOut } = useAuth();
+  const { user, signIn, signOut, refresh } = useAuth();
   const [authed, setAuthed] = useState<boolean | null>(null);
-  useEffect(() => { api("/api/admin/auth").then(({ data }) => setAuthed(Boolean(data.authed))).catch(() => setAuthed(false)); }, []);
+  const [authOpen, setAuthOpen] = useState(false);
+  const checkAdmin = useCallback(() => api("/api/admin/auth").then(({ data }) => setAuthed(Boolean(data.authed))).catch(() => setAuthed(false)), []);
+  useEffect(() => { checkAdmin(); }, [checkAdmin]);
   if (authed === null) return <Shell><p className="p-16 text-center text-[var(--a-muted)]">Loading the TeaRX control room…</p></Shell>;
   if (!authed) return (
     <Shell><div className="mx-auto max-w-md px-4 py-20 text-center">
       <BrandLogo className="mx-auto h-20 w-20 ring-2 ring-[#D6D3D1]" sizes="80px" />
       <h1 className="mt-6 font-sans text-3xl font-bold text-[var(--a-text)]">TeaRX <span className="text-[var(--a-accent)]">Admin</span></h1>
       <p className="mt-3 text-sm leading-relaxed text-[var(--a-muted)]">
-        {user ? "This account is not an admin. Admin access is granted by database role, not a shared password." : "Sign in with an admin Google account to run the store."}
+        {user ? "This account is not an admin. Admin access is granted by database role, not a shared password." : "Sign in with an admin account — Google, or your TeaRX User ID and password — to run the store."}
       </p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
         <button className={gold} onClick={() => signIn("/admin")}>Sign in with Google</button>
+        <button className={ghost} onClick={() => setAuthOpen(true)}>User ID &amp; password</button>
         {user && <button className={ghost} onClick={() => signOut()}>Sign out</button>}
       </div>
+      <AccountModal isOpen={authOpen} onClose={() => setAuthOpen(false)} onSuccess={() => { setAuthOpen(false); refresh(); checkAdmin(); }} />
     </div></Shell>
   );
   return <Dashboard onLogout={async () => { await signOut(); setAuthed(false); }} />;
@@ -128,7 +133,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         if (r.status === "rejected") { errors.push(`${label} could not be loaded — network error. Check your connection and retry.`); return null; }
         const { res, data } = r.value;
         if (res.status === 401 || res.status === 403) {
-          errors.push(`${label}: your session is no longer authorised (${res.status}). Sign out and sign in again with an admin Google account.`);
+          errors.push(`${label}: your session is no longer authorised (${res.status}). Sign out and sign in again with an admin account.`);
           return null;
         }
         if (!res.ok) { errors.push(`${label} failed to load (${res.status})${data.error ? `: ${data.error}` : ""}.`); return null; }
@@ -159,7 +164,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       const { res, data } = await run();
       setMsg(res.ok ? done
         : res.status === 401 || res.status === 403
-          ? `Not authorised (${res.status}) — sign out and sign in again with an admin Google account.`
+          ? `Not authorised (${res.status}) — sign out and sign in again with an admin account.`
           : data.error || "Something failed.");
       if (res.ok) await reload();
       return res.ok;
@@ -584,7 +589,7 @@ function Users({ d, act }: { d: Data; act: Act }) {
   const [q, setQ] = useState("");
   const list = d.users.filter((u) => `${u.name} ${u.email} ${u.userId} ${u.city}`.toLowerCase().includes(q.toLowerCase()));
   return <>
-    <H title="Users" blurb="Roles are enforced in the database. You cannot demote yourself or the last admin; only Google-linked accounts can become admins. Password hashes never leave the server." />
+    <H title="Users" blurb="Roles are enforced in the database. You cannot demote yourself or the last admin; Google and password accounts can both be admins. Password hashes never leave the server." />
     <input className={`${input} mb-4 max-w-sm`} placeholder="Search users…" value={q} onChange={(e) => setQ(e.target.value)} />
     <div className="space-y-3">{list.map((u) => { const mine = d.orders.filter((o) => o.userId === u.userId); return (
       <div key={u.userId} className={`${card} flex flex-wrap items-center gap-4`}>
@@ -596,9 +601,8 @@ function Users({ d, act }: { d: Data; act: Act }) {
         <span className="flex flex-col items-end gap-1">
           {u.role === "admin"
             ? <button className={ghost} disabled={d.me === u.userId} onClick={() => confirm(`Demote ${u.email}?`) && act(() => post("/api/admin/panel", { action: "user:role", userId: u.userId, role: "customer" }), "Admin demoted.")}>Demote</button>
-            : <button className={ghost} disabled={!u.googleLinked} onClick={() => confirm(`Make ${u.email} an admin?`) && act(() => post("/api/admin/panel", { action: "user:role", userId: u.userId, role: "admin" }), "Admin promoted.")}>Make admin</button>}
+            : <button className={ghost} onClick={() => confirm(`Make ${u.email} an admin?`) && act(() => post("/api/admin/panel", { action: "user:role", userId: u.userId, role: "admin" }), "Admin promoted.")}>Make admin</button>}
           {u.role === "admin" && d.me === u.userId && <span className="text-[11px] text-[var(--a-muted)]">You can&apos;t demote yourself</span>}
-          {u.role !== "admin" && !u.googleLinked && <span className="text-[11px] text-[var(--a-muted)]">Google-linked accounts only</span>}
         </span>
       </div>); })}{!list.length && <p className="text-[var(--a-muted)]">No users match.</p>}</div>
   </>;

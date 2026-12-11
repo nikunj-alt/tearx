@@ -152,8 +152,9 @@ Before first use:
 2. For a fresh project run `supabase/schema.sql`; for an existing project run
    the migrations in `supabase/migrations/` in filename order in the Supabase
    SQL editor.
-3. Grant admin by setting `role = 'admin'` on your `ecobrew_users` row after
-   your first Google sign-in (see the admin-roles migration header).
+3. Grant admin by setting `role = 'admin'` on your `ecobrew_users` row.
+   Google and local username/password accounts can both be admins; after
+   that, existing admins promote people from the admin panel's Users tab.
 
 </details>
 

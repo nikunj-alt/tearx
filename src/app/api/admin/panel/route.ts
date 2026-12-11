@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { getAdminIdentity } from "@/lib/server/admin-role";
 import { adminGuard } from "@/lib/server/guards";
 import { getSiteContent } from "@/lib/server/site-content";
 import { getSupabaseServer } from "@/lib/services/supabase-server";
@@ -30,7 +30,7 @@ export async function GET() {
   if (guard) return guard;
   try {
     const db = getSupabaseServer();
-    const session = await getSessionUser().catch(() => null);
+    const identity = await getAdminIdentity();
     const [users, reviews, content] = await Promise.all([
       db.from("ecobrew_users").select(USER_FIELDS).order("created_at", { ascending: false }),
       db.from("ecobrew_reviews")
@@ -54,7 +54,7 @@ export async function GET() {
     const nameOf = new Map(rows.map((u) => [String(u.user_id), String(u.name || u.email || u.user_id)]));
     return NextResponse.json({
       ok: true,
-      me: rows.find((u) => u.supabase_auth_id === session?.sub)?.user_id ?? null,
+      me: identity.adminUserId,
       users: rows.map((u) => ({
         userId: u.user_id, name: u.name || "", email: u.email || "",
         phone: u.phone || "", city: u.city || "", state: u.state || "",
@@ -99,9 +99,11 @@ export async function POST(req: Request) {
           .maybeSingle();
         if (error) { console.error("admin user lookup error:", error.message); return bad("Could not load user.", 500); }
         if (!target) return bad("User not found.", 404);
-        const session = await getSessionUser().catch(() => null);
+        const identity = await getAdminIdentity();
         if (role === "customer") {
-          if (target.supabase_auth_id && target.supabase_auth_id === session?.sub) {
+          // Both proven identities count, so holding a Google and a local
+          // session at once cannot be used to demote yourself either way.
+          if (identity.userIds.includes(String(target.user_id))) {
             return bad("You cannot demote yourself.");
           }
           if (target.role === "admin") {
@@ -112,9 +114,9 @@ export async function POST(req: Request) {
             if ((count ?? 0) <= 1) return bad("Cannot demote the last admin.");
           }
         }
-        if (role === "admin" && !target.supabase_auth_id) {
-          return bad("Only Google-linked accounts can be admins (admin sign-in is Google).");
-        }
+        // Any account can be an admin — Google or local username/password.
+        // Only an existing admin reaches this handler (adminGuard above),
+        // and nobody is promoted automatically.
         const { data: updated, error: e2 } = await db.from("ecobrew_users")
           .update({ role }).eq("user_id", userId).select("user_id");
         if (e2) return bad("Could not update role.", 500);
