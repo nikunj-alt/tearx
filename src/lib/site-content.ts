@@ -105,3 +105,24 @@ export function mergeContent(rows: Array<{ key: string; value: string }>): SiteC
   }
   return out;
 }
+
+/** Long (textarea) fields keep their line breaks on save; every other field
+ *  is single-line, so runs of whitespace collapse to one space. Derived from
+ *  CONTENT_FIELDS so the editor and the server can never disagree. */
+export const LONG_CONTENT_KEYS: readonly ContentKey[] = CONTENT_FIELDS
+  .filter((f) => f.long)
+  .map((f) => f.key);
+
+export function normalizeContentValue(key: ContentKey, value: string): string {
+  return LONG_CONTENT_KEYS.includes(key)
+    ? value.trim()
+    : value.trim().replace(/\s+/g, " ");
+}
+
+/** Human name for a content key, for admin-facing error messages
+ *  (e.g. "Home hero — Hero subtitle" instead of "hero_subtitle"). */
+export function contentFieldLabel(key: string): string {
+  if (key === "cod_enabled") return "Settings — Cash on delivery";
+  const field = CONTENT_FIELDS.find((f) => f.key === key);
+  return field ? `${field.group} — ${field.label}` : key;
+}

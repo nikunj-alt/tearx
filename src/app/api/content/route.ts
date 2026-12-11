@@ -7,6 +7,10 @@ export async function GET() {
   await connection(); // per-request: admin edits must go live, never prerender
   return NextResponse.json(
     { ok: true, content: await getSiteContent() },
-    { headers: { "Cache-Control": "public, max-age=30, stale-while-revalidate=120" } },
+    // no-store on purpose: the client already caches for ~30s
+    // (useSiteContent), so an HTTP/CDN cache here would only stack a second
+    // staleness window on top and delay admin edits. The DB cost is at most
+    // one tiny key-value read per client per TTL window.
+    { headers: { "Cache-Control": "no-store" } },
   );
 }

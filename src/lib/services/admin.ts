@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase, isSupabaseConfigured } from "../supabase";
 import type { ContactMessage, Order, OrderStatus } from "../types";
+import { sanitizeOrderItems, sanitizeOrderStatus } from "../validation";
 import type { ContactRow, OrderRow } from "../supabase-types";
 
 const db = supabase as SupabaseClient;
@@ -9,11 +10,11 @@ function mapOrder(row: OrderRow): Order {
   return {
     id: row.id,
     userId: row.user_id ?? undefined,
-    items: Array.isArray(row.items) ? row.items : [],
+    items: sanitizeOrderItems(row.items),
     subtotal: Number(row.subtotal ?? 0),
     customer: row.customer ?? ({} as Order["customer"]),
     createdAt: row.created_at,
-    status: (row.status as OrderStatus) || "pending",
+    status: sanitizeOrderStatus(row.status),
     deliveryDate: row.delivery_date ?? null,
   };
 }

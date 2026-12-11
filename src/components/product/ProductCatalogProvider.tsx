@@ -21,6 +21,9 @@ const CatalogContext = createContext<CatalogContextValue | null>(null);
 
 export function ProductCatalogProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<Product[]>(staticProducts);
+  // True until the first database fetch settles (success or failure).
+  // Consumers must not treat "not in the static list yet" as "does not
+  // exist" while this is true — admin-added products arrive with the fetch.
   const [loading, setLoading] = useState(true);
   const loadedFromDb = useRef(false);
 

@@ -1,18 +1,19 @@
 import { NextResponse } from "next/server";
 import { adminGuard } from "@/lib/server/guards";
 import { getSupabaseServer } from "@/lib/services/supabase-server";
-import type { Order, OrderStatus } from "@/lib/types";
+import type { Order } from "@/lib/types";
+import { sanitizeOrderItems, sanitizeOrderStatus } from "@/lib/validation";
 import type { OrderRow } from "@/lib/supabase-types";
 
 function mapOrder(row: OrderRow): Order {
   return {
     id: row.id,
     userId: row.user_id ?? undefined,
-    items: Array.isArray(row.items) ? row.items : [],
+    items: sanitizeOrderItems(row.items),
     subtotal: Number(row.subtotal ?? 0),
     customer: row.customer ?? {},
     createdAt: row.created_at,
-    status: (row.status as OrderStatus) || "pending",
+    status: sanitizeOrderStatus(row.status),
     deliveryDate: row.delivery_date ?? null,
     paymentMethod: row.payment_method ?? row.customer?.paymentMethod ?? "card",
   };

@@ -17,9 +17,27 @@ import ReviewsSection from "@/components/reviews/ReviewsSection";
 export default function ProductDetailPage() {
   const params = useParams<{ slug: string }>();
   const slug = params?.slug ?? "";
-  const { getProduct, getRelatedProducts } = useProductCatalog();
+  const { getProduct, getRelatedProducts, loading } = useProductCatalog();
   const product = getProduct(slug);
 
+  // The catalogue starts from the static list and swaps in the database
+  // one; a product added in the admin panel only exists after that fetch.
+  // Show loading until it settles instead of 404-ing a direct visit.
+  if (!product && loading) {
+    return (
+      <Container className="py-12 sm:py-20">
+        <div aria-busy="true" aria-label="Loading product" className="grid gap-12 lg:grid-cols-2">
+          <div className="aspect-[4/5] animate-pulse rounded-biophilic bg-kraft" />
+          <div className="space-y-4">
+            <div className="h-6 w-32 animate-pulse rounded-full bg-kraft" />
+            <div className="h-10 w-3/4 animate-pulse rounded bg-kraft" />
+            <div className="h-8 w-24 animate-pulse rounded bg-kraft" />
+            <div className="h-24 animate-pulse rounded-xl bg-kraft/70" />
+          </div>
+        </div>
+      </Container>
+    );
+  }
   if (!product) notFound();
 
   const related = getRelatedProducts(product.slug, product.category);

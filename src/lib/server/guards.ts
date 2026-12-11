@@ -9,7 +9,12 @@ import { isDbAdmin } from "@/lib/server/admin-role";
  * but aren't an admin (database role) — otherwise null (caller may proceed).
  */
 export async function adminGuard(): Promise<NextResponse | null> {
-  const session = await getSessionUser();
+  // A broken/unverifiable session (bad cookie, missing signing secret) is
+  // "not signed in", never a 500.
+  const session = await getSessionUser().catch((e) => {
+    console.error("adminGuard session error:", e);
+    return null;
+  });
   if (!session?.sub) {
     return NextResponse.json({ ok: false, error: "Unauthorized." }, { status: 401 });
   }

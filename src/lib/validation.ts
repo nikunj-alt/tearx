@@ -1,4 +1,4 @@
-import type { CartItem, Category, CustomerDetails } from "./types";
+import type { CartItem, Category, CustomerDetails, OrderStatus } from "./types";
 
 /** Pure validation helpers shared by API routes, the client, and tests. */
 
@@ -145,10 +145,18 @@ export function validateProductInput(
     return { error: "Price must be a finite number greater than 0." };
   }
   const relatedRaw = raw.related ?? [];
+  // Normalize exactly like the product slug (trim, lowercase, spaces to
+  // hyphens) so "Leaf-Notebook" from the admin form is not rejected for
+  // casing alone; anything still malformed after that is an error.
+  const related = Array.isArray(relatedRaw)
+    ? relatedRaw.map((r) =>
+        typeof r === "string" ? r.trim().toLowerCase().replace(/\s+/g, "-") : r,
+      )
+    : relatedRaw;
   if (
-    !Array.isArray(relatedRaw) ||
-    relatedRaw.length > 20 ||
-    !relatedRaw.every((r) => typeof r === "string" && SLUG_RE.test(r) && r !== slug)
+    !Array.isArray(related) ||
+    related.length > 20 ||
+    !related.every((r) => typeof r === "string" && SLUG_RE.test(r) && r !== slug)
   ) {
     return { error: "Related products must be an array of valid product slugs." };
   }
@@ -180,7 +188,7 @@ export function validateProductInput(
       impact,
       inStock: raw.inStock !== false,
       featured: raw.featured === true,
-      related: [...new Set(relatedRaw as string[])],
+      related: [...new Set(related as string[])],
     },
   };
 }
@@ -210,4 +218,71 @@ export function sniffImageType(bytes: Uint8Array): SniffedImage | null {
     return { contentType: "image/webp", extension: "webp" };
   }
   return null;
+}
+
+export const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const ORDER_STATUSES: readonly OrderStatus[] = [
+  "pending",
+  "approved",
+  "in_transit",
+  "delivered",
+  "cancelled",
+];
+
+/** Stored status -> known OrderStatus; unknown/legacy/blank values read as
+ *  "pending" instead of leaking an unrenderable status into the UI. */
+export function sanitizeOrderStatus(value: unknown): OrderStatus {
+  return ORDER_STATUSES.includes(value as OrderStatus)
+    ? (value as OrderStatus)
+    : "pending";
+}
+
+/** Stored order items -> only well-formed { slug, qty } lines. A corrupt or
+ *  hand-edited JSON row must not crash order lists or totals. */
+export function sanitizeOrderItems(value: unknown): CartItem[] {
+  if (!Array.isArray(value)) return [];
+  const items: CartItem[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const { slug, qty } = item as { slug?: unknown; qty?: unknown };
+    if (typeof slug !== "string" || !slug.trim()) continue;
+    if (typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0) continue;
+    items.push({ slug: slug.trim(), qty });
+  }
+  return items;
+}
+
+/**
+ * Parse an admin delivery-date input. Empty string / null / undefined mean
+ * "clear the date"; a non-empty unparseable value is an error the caller
+ * turns into a 400 (new Date(bad).toISOString() throws, which used to
+ * surface as a 500).
+ */
+export function parseDeliveryDate(
+  value: unknown,
+): { date: string | null } | { error: string } {
+  if (value === null || value === undefined) return { date: null };
+  if (typeof value !== "string") return { error: "Invalid date." };
+  const trimmed = value.trim();
+  if (!trimmed) return { date: null };
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return { error: "Invalid date." };
+  return { date: parsed.toISOString() };
+}
+
+/**
+ * Status after a delivery-date change: setting a date only advances an
+ * order that is still pending/approved to in_transit. It never reopens a
+ * delivered or cancelled order, and clearing the date never moves status.
+ */
+export function statusAfterDeliveryDate(
+  current: OrderStatus,
+  date: string | null,
+): OrderStatus {
+  if (date && (current === "pending" || current === "approved")) {
+    return "in_transit";
+  }
+  return current;
 }

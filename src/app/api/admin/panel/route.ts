@@ -3,8 +3,13 @@ import { getSessionUser } from "@/lib/auth/session";
 import { adminGuard } from "@/lib/server/guards";
 import { getSiteContent } from "@/lib/server/site-content";
 import { getSupabaseServer } from "@/lib/services/supabase-server";
-import { CONTENT_KEYS, type ContentKey } from "@/lib/site-content";
-import { isValidEmail } from "@/lib/validation";
+import {
+  CONTENT_KEYS,
+  contentFieldLabel,
+  normalizeContentValue,
+  type ContentKey,
+} from "@/lib/site-content";
+import { UUID_RE, isValidEmail } from "@/lib/validation";
 
 /**
  * Admin panel data + actions that the older routes don't cover: users
@@ -15,7 +20,6 @@ import { isValidEmail } from "@/lib/validation";
 
 const USER_FIELDS =
   "user_id,name,email,phone,city,state,pincode,role,supabase_auth_id,created_at";
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function bad(error: string, status = 400) {
   return NextResponse.json({ ok: false, error }, { status });
@@ -26,7 +30,7 @@ export async function GET() {
   if (guard) return guard;
   try {
     const db = getSupabaseServer();
-    const session = await getSessionUser();
+    const session = await getSessionUser().catch(() => null);
     const [users, reviews, content] = await Promise.all([
       db.from("ecobrew_users").select(USER_FIELDS).order("created_at", { ascending: false }),
       db.from("ecobrew_reviews")
@@ -34,8 +38,19 @@ export async function GET() {
         .order("created_at", { ascending: false }),
       getSiteContent(),
     ]);
-    if (users.error) return bad("Could not load users.", 500);
-    const rows = (users.data ?? []) as Array<Record<string, unknown>>;
+    // Partial success: one failing table must not blank the rest of the
+    // panel (site content especially). Failures are logged and surfaced to
+    // the UI as warnings[] alongside whatever did load.
+    const warnings: string[] = [];
+    if (users.error) {
+      console.error("admin panel users error:", users.error.message);
+      warnings.push("Could not load users.");
+    }
+    if (reviews.error) {
+      console.error("admin panel reviews error:", reviews.error.message);
+      warnings.push("Could not load reviews.");
+    }
+    const rows = (users.error ? [] : (users.data ?? [])) as Array<Record<string, unknown>>;
     const nameOf = new Map(rows.map((u) => [String(u.user_id), String(u.name || u.email || u.user_id)]));
     return NextResponse.json({
       ok: true,
@@ -46,13 +61,14 @@ export async function GET() {
         pincode: u.pincode || "", role: u.role === "admin" ? "admin" : "customer",
         googleLinked: Boolean(u.supabase_auth_id), createdAt: u.created_at,
       })),
-      // Reviews table errors degrade to an empty list, like the public route.
+      // Reviews table errors degrade to an empty list + a warning above.
       reviews: (reviews.error ? [] : (reviews.data ?? [])).map((r: Record<string, unknown>) => ({
         id: r.id, userId: r.user_id, name: nameOf.get(String(r.user_id)) ?? "TeaRX customer",
         productSlug: r.product_slug, rating: r.rating, body: r.body,
         approved: Boolean(r.approved), createdAt: r.created_at,
       })),
       content,
+      warnings,
     });
   } catch (e) {
     console.error("admin panel fetch error", e);
@@ -75,42 +91,56 @@ export async function POST(req: Request) {
         if (!userId || userId.length > 200 || (role !== "admin" && role !== "customer")) {
           return bad("Invalid user or role.");
         }
-        const { data, error } = await db.from("ecobrew_users")
-          .select("user_id,role,supabase_auth_id");
-        if (error || !data) return bad("Could not load users.", 500);
-        const target = data.find((u) => u.user_id === userId);
+        // Targeted lookups only (the user, then an admin head-count when
+        // demoting) — never the whole users table.
+        const { data: target, error } = await db.from("ecobrew_users")
+          .select("user_id,role,supabase_auth_id")
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (error) { console.error("admin user lookup error:", error.message); return bad("Could not load user.", 500); }
         if (!target) return bad("User not found.", 404);
-        const session = await getSessionUser();
+        const session = await getSessionUser().catch(() => null);
         if (role === "customer") {
           if (target.supabase_auth_id && target.supabase_auth_id === session?.sub) {
             return bad("You cannot demote yourself.");
           }
-          if (target.role === "admin" && data.filter((u) => u.role === "admin").length <= 1) {
-            return bad("Cannot demote the last admin.");
+          if (target.role === "admin") {
+            const { count, error: countError } = await db.from("ecobrew_users")
+              .select("*", { count: "exact", head: true })
+              .eq("role", "admin");
+            if (countError) { console.error("admin count error:", countError.message); return bad("Could not check admins.", 500); }
+            if ((count ?? 0) <= 1) return bad("Cannot demote the last admin.");
           }
         }
         if (role === "admin" && !target.supabase_auth_id) {
           return bad("Only Google-linked accounts can be admins (admin sign-in is Google).");
         }
-        const { error: e2 } = await db.from("ecobrew_users").update({ role }).eq("user_id", userId);
-        return e2 ? bad("Could not update role.", 500) : NextResponse.json({ ok: true });
+        const { data: updated, error: e2 } = await db.from("ecobrew_users")
+          .update({ role }).eq("user_id", userId).select("user_id");
+        if (e2) return bad("Could not update role.", 500);
+        if (!updated?.length) return bad("User not found.", 404);
+        return NextResponse.json({ ok: true });
       }
 
       case "review:approve":
       case "review:delete": {
         const id = typeof body.id === "string" ? body.id : "";
         if (!UUID_RE.test(id)) return bad("Invalid review id.");
-        const { error } = body.action === "review:delete"
-          ? await db.from("ecobrew_reviews").delete().eq("id", id)
-          : await db.from("ecobrew_reviews").update({ approved: body.approved === true }).eq("id", id);
-        return error ? bad("Could not update review.", 500) : NextResponse.json({ ok: true });
+        const { data, error } = body.action === "review:delete"
+          ? await db.from("ecobrew_reviews").delete().eq("id", id).select("id")
+          : await db.from("ecobrew_reviews").update({ approved: body.approved === true }).eq("id", id).select("id");
+        if (error) return bad("Could not update review.", 500);
+        if (!data?.length) return bad("Review not found.", 404);
+        return NextResponse.json({ ok: true });
       }
 
       case "contact:delete": {
         const id = typeof body.id === "string" ? body.id : "";
         if (!UUID_RE.test(id)) return bad("Invalid contact id.");
-        const { error } = await db.from("ecobrew_contacts").delete().eq("id", id);
-        return error ? bad("Could not delete message.", 500) : NextResponse.json({ ok: true });
+        const { data, error } = await db.from("ecobrew_contacts").delete().eq("id", id).select("id");
+        if (error) return bad("Could not delete message.", 500);
+        if (!data?.length) return bad("Message not found.", 404);
+        return NextResponse.json({ ok: true });
       }
 
       case "content:save": {
@@ -118,10 +148,10 @@ export async function POST(req: Request) {
         if (!values || typeof values !== "object") return bad("No content supplied.");
         const rows: Array<{ key: ContentKey; value: string; updated_at: string }> = [];
         for (const [key, value] of Object.entries(values)) {
-          if (!CONTENT_KEYS.includes(key as ContentKey)) return bad(`Unknown content key: ${key}`);
-          if (typeof value !== "string" || value.length > 8000) return bad(`Invalid value for ${key}.`);
-          const v = key === "about_body" || key === "help_note" ? value.trim() : value.trim().replace(/\s+/g, " ");
-          if (!v && key !== "help_note") return bad(`${key} cannot be empty.`);
+          if (!CONTENT_KEYS.includes(key as ContentKey)) return bad(`Unknown content field: ${key}.`);
+          if (typeof value !== "string" || value.length > 8000) return bad(`${contentFieldLabel(key)} is invalid or too long (max 8000 characters).`);
+          const v = normalizeContentValue(key as ContentKey, value);
+          if (!v && key !== "help_note") return bad(`${contentFieldLabel(key)} cannot be empty.`);
           if (key === "contact_email" && !isValidEmail(v)) return bad("Contact email is not a valid email.");
           if (key === "cod_enabled" && v !== "true" && v !== "false") return bad("COD toggle must be true or false.");
           if (key === "instagram_url") {

@@ -9,9 +9,14 @@ export async function getSiteContent(): Promise<SiteContent> {
   if (!isSupabaseServerConfigured()) return { ...CONTENT_DEFAULTS };
   try {
     const { data, error } = await getSupabaseServer().from("site_content").select("key,value");
-    if (error || !data) return { ...CONTENT_DEFAULTS };
+    if (error) {
+      console.error("site content read error:", error.message);
+      return { ...CONTENT_DEFAULTS };
+    }
+    if (!data) return { ...CONTENT_DEFAULTS };
     return mergeContent(data as Array<{ key: string; value: string }>);
-  } catch {
+  } catch (e) {
+    console.error("site content read failed:", e);
     return { ...CONTENT_DEFAULTS };
   }
 }
