@@ -30,7 +30,7 @@ export const JOURNAL_POSTS: JournalPost[] = [
     excerpt: "Cleaned leaves, a binder, and a press — the step where waste becomes a shape.",
     body: [
       "Once the leaves are clean and dry, they're measured with a natural binder and pressed into a mould. This is the turning point: after this step, what was tea waste is now a solid, usable object.",
-      "The shapes start small — pen stands, coasters, stationery — and build up to mini furniture and decor.",
+      "The shapes start small — pen stands, coasters, stationery — and build up to decor.",
     ],
   },
   {

@@ -3,7 +3,6 @@ import type { Category, Product } from "../types";
 export const categories: Category[] = [
   "pen-stands",
   "stationery",
-  "furniture",
   "decor",
 ];
 
@@ -63,7 +62,7 @@ export const products: Product[] = [
     price: 25,
     shortDescription: "A slim bookmark with a tea-leaf edge.",
     description:
-      "A thin, flexible bookmark made from the same hardened leaf composite as our furniture. The edge is shaped like a spoon — a nod to the chai spoon it once stirred with.",
+      "A thin, flexible bookmark made from the same hardened leaf composite as our other pieces. The edge is shaped like a spoon — a nod to the chai spoon it once stirred with.",
     image: "/products/spoon-bookmark.jpg",
     impact: "≈ 12 cups of chaipatti per bookmark",
     inStock: true,
@@ -81,33 +80,6 @@ export const products: Product[] = [
     impact: "≈ 30 cups of chaipatti per cover",
     inStock: true,
     related: ["spoon-bookmark", "leaf-coaster-set"],
-  },
-  {
-    slug: "mini-chair",
-    name: "Mini Chair",
-    category: "furniture",
-    price: 50,
-    shortDescription: "A child-sized chair, sculpted from tea-leaf board.",
-    description:
-      "Our signature piece. A small, sturdy chair for a child's room, shaped from thick board of compressed tea leaves and a food-safe binder. It is proof that household waste can become real furniture.",
-    image: "/products/mini-chair.jpg",
-    impact: "≈ 200 cups of chaipatti per chair",
-    inStock: false,
-    featured: true,
-    related: ["mini-table", "leaf-pen-stand"],
-  },
-  {
-    slug: "mini-table",
-    name: "Mini Table",
-    category: "furniture",
-    price: 50,
-    shortDescription: "A low side table, leaf-made.",
-    description:
-      "A low side table that pairs with the Mini Chair. The hardened leaf composite is sanded smooth and finished with a natural wax, giving it a warm, woody feel.",
-    image: "/products/mini-table.jpg",
-    impact: "≈ 240 cups of chaipatti per table",
-    inStock: true,
-    related: ["mini-chair", "leaf-pen-stand"],
   },
   {
     slug: "wall-leaf-tile",

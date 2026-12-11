@@ -34,7 +34,7 @@ import { AppSettingsProvider } from "@/context/AppSettingsContext";
 export const metadata: Metadata = {
   title: "TeaRX — Used tea leaves make useful things",
   description:
-    "TeaRX is an independent brand that upcycles waste tea leaves into pen stands, stationery, mini furniture, and decor. Circular home & desk goods, made in India.",
+    "TeaRX is an independent brand that upcycles waste tea leaves into pen stands, stationery, and decor. Circular home & desk goods, made in India.",
   icons: {
     icon: "/favicon.ico",
     apple: "/assets/aistudio/tearx_logo_4ef86950.webp",
