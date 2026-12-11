@@ -12,6 +12,7 @@ import { processStepsFrom } from "@/lib/site-content";
 import { useProductCatalog } from "@/components/product/ProductCatalogProvider";
 import InTransitBand from "@/components/home/InTransitBand";
 import ReviewsSection from "@/components/reviews/ReviewsSection";
+import IngredientsFeature from "@/components/home/IngredientsFeature";
 import WireframeGlobe from "@/components/home/WireframeGlobe";
 import { ArrowRightIcon } from "@/components/icons";
 import BrandLogo from "@/components/ui/BrandLogo";
@@ -49,7 +50,7 @@ export default function Home() {
       <InTransitBand />
 
       {/* Hero — Fullscreen Cinematic Mountain Sunset */}
-      <section className="relative min-h-[92vh] overflow-hidden flex flex-col justify-between pt-10 pb-14 sm:pt-12 sm:pb-20">
+      <section className="relative overflow-hidden flex flex-col pt-8 pb-8 sm:pt-12 sm:pb-10">
         {/* Cinematic Mountain Sunset Background Image */}
         <div className="absolute inset-0 -z-10">
           <Image
@@ -65,7 +66,7 @@ export default function Home() {
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,transparent_0%,rgba(16,29,23,0.7)_100%)]" />
         </div>
 
-        <Container className="relative z-10 grid items-center gap-8 sm:gap-12 lg:grid-cols-[1.1fr_0.9fr] my-auto">
+        <Container className="relative z-10 grid items-center gap-8 sm:gap-12 lg:grid-cols-[1.1fr_0.9fr]">
           {/* Left Column: Typographic Hero */}
           <div className="max-w-2xl text-left">
             {/* Micro Eyebrow */}
@@ -128,7 +129,7 @@ export default function Home() {
           </div>
 
           {/* Right Column: Hero Visual Feature Card */}
-          <div className="relative mx-auto w-full max-w-md lg:max-w-none">
+          <div className="relative mx-auto w-full max-w-sm sm:max-w-md">
             <div className="relative aspect-[4/5] overflow-hidden rounded-3xl p-3 border border-white/20 shadow-2xl backdrop-blur-md bg-white/10">
               <div className="relative h-full w-full overflow-hidden rounded-2xl bg-soil/50">
                 <Image
@@ -176,7 +177,7 @@ export default function Home() {
         </Container>
 
         {/* Ambient Bottom Scroll indicator */}
-        <div className="relative z-10 text-center text-white/50 text-xs flex flex-col items-center gap-1 pt-6">
+        <div className="relative z-10 text-center text-white/50 text-xs flex flex-col items-center gap-1 pt-7">
           <span>{c.hero_scroll_label}</span>
           <span className="animate-bounce">↓</span>
         </div>
@@ -345,8 +346,10 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Bento Card 4: Decor & Stationery Showcase (full width) */}
-            <div className="md:col-span-3 lg:col-span-4 rounded-3xl glass-strong border border-white/50 p-6 sm:p-7 flex flex-col justify-between shadow-soft">
+            <IngredientsFeature c={c} />
+
+            {/* Bento Card 4: Decor & Stationery Showcase */}
+            <div className="md:col-span-3 lg:col-span-2 rounded-3xl glass-strong border border-white/50 p-6 sm:p-7 flex flex-col justify-between shadow-soft">
               <div className="flex items-center justify-between pb-3 border-b border-leaf-deep/10">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-tea">{c.home_collection_tag}</span>
@@ -358,7 +361,7 @@ export default function Home() {
               </div>
 
               <div className="grid grid-cols-2 gap-4 my-3">
-                <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-kraft group">
+                <div className="relative aspect-[4/3] lg:aspect-[3/4] rounded-2xl overflow-hidden bg-kraft group">
                   <Image
                     src="/products/wall-leaf-tile.jpg"
                     alt="Wall Leaf Tile"
@@ -371,7 +374,7 @@ export default function Home() {
                   </div>
                 </div>
 
-                <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-kraft group">
+                <div className="relative aspect-[4/3] lg:aspect-[3/4] rounded-2xl overflow-hidden bg-kraft group">
                   <Image
                     src="/products/leaf-notebook.jpg"
                     alt="Leaf Notebook"
