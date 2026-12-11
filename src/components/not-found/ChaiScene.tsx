@@ -1,0 +1,404 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+/**
+ * The 404 scene: a real WebGL (Three.js) kulhad tipped over a pool of
+ * chai, beside a tree shedding its leaves. Three is imported lazily so
+ * it only ever loads on this page.
+ *
+ * The chai is a particle simulation, not a canned animation: every
+ * droplet carries velocity, falls under gravity, loses energy to drag
+ * (the viscosity feel), collides with the pool surface and either
+ * splashes back up or joins the pool, and the pointer stirs it. It is
+ * not a full SPH fluid solver — that would cost far more than a 404
+ * page should — but the motion you see is integrated physics.
+ */
+export default function ChaiScene() {
+  const mount = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = mount.current;
+    if (!el) return;
+    let disposed = false;
+    let cleanup = () => {};
+
+    (async () => {
+      const THREE = await import("three");
+      if (disposed || !mount.current) return;
+
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.12;
+      el.appendChild(renderer.domElement);
+      renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
+
+      const scene = new THREE.Scene();
+      scene.fog = new THREE.Fog(0x10241b, 14, 26);
+      const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 60);
+      camera.position.set(0, 0.4, 12.5);
+
+      scene.add(new THREE.HemisphereLight(0xd8e8d2, 0x1a2b20, 0.85));
+      const sun = new THREE.DirectionalLight(0xffe3b3, 2.4);
+      sun.position.set(-5, 8, 6);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(1024, 1024);
+      sun.shadow.camera.left = -8; sun.shadow.camera.right = 8;
+      sun.shadow.camera.top = 8; sun.shadow.camera.bottom = -6;
+      scene.add(sun);
+      const rim = new THREE.DirectionalLight(0x9fd4b8, 0.9);
+      rim.position.set(7, 3, -4);
+      scene.add(rim);
+
+      // Deterministic random so the tree is the same tree every visit.
+      let seed = 404;
+      const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+      const between = (a: number, b: number) => a + rand() * (b - a);
+
+      const POOL_Y = -3.05;
+
+      /* ---------------- leaf geometry, shared everywhere ---------------- */
+      const leafShape = new THREE.Shape();
+      leafShape.moveTo(0, -0.16);
+      leafShape.bezierCurveTo(0.13, -0.08, 0.15, 0.08, 0, 0.2);
+      leafShape.bezierCurveTo(-0.15, 0.08, -0.13, -0.08, 0, -0.16);
+      const leafGeo = new THREE.ShapeGeometry(leafShape, 8);
+      { // gentle centre fold so leaves catch the light like real ones
+        const p = leafGeo.attributes.position;
+        for (let i = 0; i < p.count; i++) p.setZ(i, -Math.abs(p.getX(i)) * 0.55);
+        leafGeo.computeVertexNormals();
+      }
+      const LEAF_COLOURS = [0x2e6b47, 0x3d7d50, 0x5c8a45, 0x8a9a3f, 0xc99730, 0xb47a2e];
+
+      /* ------------------------------- tree ------------------------------ */
+      const tree = new THREE.Group();
+      const bark = new THREE.MeshStandardMaterial({ color: 0x4a3826, roughness: 0.95 });
+      const tips: InstanceType<typeof THREE.Vector3>[] = [];
+      const branch = (
+        from: InstanceType<typeof THREE.Vector3>, dir: InstanceType<typeof THREE.Vector3>,
+        len: number, radius: number, depth: number,
+      ) => {
+        const end = from.clone().addScaledVector(dir, len);
+        end.x += between(-0.12, 0.12);
+        const mid = from.clone().add(end).multiplyScalar(0.5);
+        const geo = new THREE.CylinderGeometry(radius * 0.62, radius, len, 7);
+        const mesh = new THREE.Mesh(geo, bark);
+        mesh.position.copy(mid);
+        mesh.quaternion.setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0), end.clone().sub(from).normalize());
+        mesh.castShadow = true;
+        tree.add(mesh);
+        if (depth === 0) { tips.push(end); return; }
+        const n = depth > 2 ? 2 : 3;
+        for (let i = 0; i < n; i++) {
+          const d = dir.clone();
+          d.x += between(-0.75, 0.75); d.z += between(-0.5, 0.5); d.y += between(-0.05, 0.35);
+          branch(end, d.normalize(), len * between(0.68, 0.82), radius * 0.62, depth - 1);
+        }
+      };
+      branch(new THREE.Vector3(0, POOL_Y, 0), new THREE.Vector3(-0.08, 1, 0).normalize(), 2.1, 0.17, 4);
+
+      const canopyCount = 900;
+      const canopy = new THREE.InstancedMesh(
+        leafGeo, new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), canopyCount);
+      {
+        const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+        const c = new THREE.Color();
+        for (let i = 0; i < canopyCount; i++) {
+          const tip = tips[Math.floor(rand() * tips.length)];
+          const p = tip.clone().add(new THREE.Vector3(
+            between(-0.85, 0.85), between(-0.55, 0.75), between(-0.7, 0.7)));
+          q.setFromEuler(e.set(rand() * 6.28, rand() * 6.28, rand() * 6.28));
+          const s = between(0.5, 1.05);
+          m.compose(p, q, new THREE.Vector3(s, s, s));
+          canopy.setMatrixAt(i, m);
+          canopy.setColorAt(i, c.setHex(LEAF_COLOURS[Math.floor(rand() * LEAF_COLOURS.length)]));
+        }
+        canopy.castShadow = true;
+      }
+      tree.add(canopy);
+      scene.add(tree);
+
+      /* ------------------------------ kulhad ----------------------------- */
+      const cup = new THREE.Group();
+      const clay = new THREE.MeshStandardMaterial({ color: 0xb06a3b, roughness: 0.62 });
+      const profile: InstanceType<typeof THREE.Vector2>[] = [];
+      // Rim at the origin, body below it — so the group pivots on the lip.
+      const pts: [number, number][] = [
+        [0.02, -1.42], [0.42, -1.42], [0.5, -1.34], [0.47, -1.18], [0.56, -0.9],
+        [0.68, -0.55], [0.78, -0.28], [0.84, -0.12], [0.88, -0.04], [0.86, 0],
+      ];
+      pts.forEach(([x, y]) => profile.push(new THREE.Vector2(x, y)));
+      const body = new THREE.Mesh(new THREE.LatheGeometry(profile, 56), clay);
+      body.castShadow = true;
+      cup.add(body);
+      const rimRing = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.055, 14, 56),
+        new THREE.MeshStandardMaterial({ color: 0xc47c46, roughness: 0.5 }));
+      rimRing.rotation.x = Math.PI / 2;
+      rimRing.castShadow = true;
+      cup.add(rimRing);
+      // Incised bands, the way a thrown kulhad carries them.
+      [-0.34, -0.46].forEach((y, i) => {
+        const band = new THREE.Mesh(new THREE.TorusGeometry(i ? 0.72 : 0.76, 0.016, 8, 56),
+          new THREE.MeshStandardMaterial({ color: 0x8a4f27, roughness: 0.7 }));
+        band.rotation.x = Math.PI / 2; band.position.y = y;
+        cup.add(band);
+      });
+      const chaiSurface = new THREE.Mesh(new THREE.CircleGeometry(0.8, 48),
+        new THREE.MeshPhysicalMaterial({ color: 0x9a5a1e, roughness: 0.12, clearcoat: 1 }));
+      chaiSurface.rotation.x = -Math.PI / 2;
+      chaiSurface.position.y = -0.07;
+      cup.add(chaiSurface);
+      cup.rotation.set(0.12, 0.62, 1.92);
+      scene.add(cup);
+
+      /* ------------------------------- pool ------------------------------ */
+      const poolUniforms = {
+        uTime: { value: 0 },
+        uImpact: { value: new THREE.Vector2(0.5, 0.5) },
+        uStir: { value: new THREE.Vector3(0.5, 0.5, 0) },
+      };
+      const pool = new THREE.Mesh(
+        new THREE.PlaneGeometry(17, 2.6, 96, 24),
+        new THREE.ShaderMaterial({
+          transparent: true, uniforms: poolUniforms,
+          vertexShader: `
+            varying vec2 vUv; uniform float uTime; uniform vec2 uImpact;
+            void main(){
+              vUv = uv; vec3 p = position;
+              float d = distance(uv * vec2(5.0,1.0), uImpact * vec2(5.0,1.0));
+              p.z += sin(d*22.0 - uTime*5.0) * 0.035 * exp(-d*1.6);
+              p.z += sin(uv.x*26.0 + uTime*1.4) * 0.008;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.0);
+            }`,
+          fragmentShader: `
+            varying vec2 vUv; uniform float uTime; uniform vec2 uImpact; uniform vec3 uStir;
+            void main(){
+              vec2 q = vUv * vec2(5.0,1.0);
+              float d = distance(q, uImpact * vec2(5.0,1.0));
+              float rings = pow(0.5 + 0.5*sin(d*26.0 - uTime*5.0), 6.0) * exp(-d*1.35);
+              float sd = distance(q, uStir.xy * vec2(5.0,1.0));
+              float stir = pow(0.5 + 0.5*sin(sd*30.0 - uTime*7.0), 6.0) * exp(-sd*2.2) * uStir.z;
+              float sheen = pow(0.5 + 0.5*sin(vUv.x*40.0 + sin(vUv.y*9.0+uTime)*2.0 - uTime*0.7), 8.0);
+              vec3 deep = vec3(0.10,0.05,0.02), chai = vec3(0.32,0.17,0.06), cream = vec3(0.85,0.62,0.34);
+              vec3 col = mix(deep, chai, smoothstep(0.0,0.75,vUv.y));
+              col += cream * (rings*0.5 + stir*0.6 + sheen*0.07);
+              float edge = smoothstep(0.0,0.16,vUv.y) * smoothstep(1.0,0.82,vUv.y)
+                         * smoothstep(0.0,0.05,vUv.x) * smoothstep(1.0,0.95,vUv.x);
+              gl_FragColor = vec4(col, edge*0.96);
+            }`,
+        }));
+      pool.rotation.x = -1.18;
+      pool.position.set(0, POOL_Y, 0.4);
+      scene.add(pool);
+
+      // Soft ground shadow catcher under everything.
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(24, 8),
+        new THREE.ShadowMaterial({ opacity: 0.28 }));
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.y = POOL_Y - 0.55;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      /* --------------------------- chai droplets ------------------------- */
+      const DROPS = 950;
+      const drops = new THREE.InstancedMesh(
+        new THREE.SphereGeometry(1, 10, 8),
+        new THREE.MeshPhysicalMaterial({ roughness: 0.08, clearcoat: 1, transparent: true, opacity: 0.94 }),
+        DROPS);
+      drops.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      scene.add(drops);
+      type Drop = { p: InstanceType<typeof THREE.Vector3>; v: InstanceType<typeof THREE.Vector3>; r: number; live: boolean };
+      const particles: Drop[] = Array.from({ length: DROPS }, () => ({
+        p: new THREE.Vector3(), v: new THREE.Vector3(), r: 0.03, live: false,
+      }));
+      {
+        const c = new THREE.Color();
+        particles.forEach((_, i) => drops.setColorAt(i,
+          c.setHex([0xa8651f, 0xc07c28, 0x8f5218, 0xd99a44][i % 4])));
+      }
+
+      /* --------------------------- falling leaves ------------------------ */
+      const FALLING = 64;
+      const falling = new THREE.InstancedMesh(
+        leafGeo, new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }), FALLING);
+      falling.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      scene.add(falling);
+      type Leaf = { p: InstanceType<typeof THREE.Vector3>; phase: number; spin: number; s: number; rest: number };
+      const leaves: Leaf[] = [];
+      {
+        const c = new THREE.Color();
+        for (let i = 0; i < FALLING; i++) {
+          leaves.push({ p: new THREE.Vector3(), phase: rand() * 6.28, spin: between(0.6, 2.2), s: between(0.55, 0.95), rest: 0 });
+          falling.setColorAt(i, c.setHex(LEAF_COLOURS[2 + Math.floor(rand() * 4)]));
+        }
+      }
+
+      /* ------------------------------ layout ----------------------------- */
+      const lip = new THREE.Vector3(1.55, 1.5, 0.3);
+      const stream = new THREE.Mesh(new THREE.BufferGeometry(),
+        new THREE.MeshPhysicalMaterial({ color: 0xa8651f, roughness: 0.06, clearcoat: 1, transparent: true, opacity: 0.88 }));
+      scene.add(stream);
+      const buildStream = () => {
+        // The glossy core follows the same integration as the droplets.
+        const pts = []; const pos = lip.clone(); const vel = new THREE.Vector3(-0.75, -0.2, 0);
+        for (let i = 0; i < 42 && pos.y > POOL_Y + 0.05; i++) {
+          pts.push(pos.clone());
+          vel.y -= 6.2 / 30; vel.multiplyScalar(Math.exp(-0.55 / 30)); pos.addScaledVector(vel, 1 / 30);
+        }
+        pts.push(new THREE.Vector3(pos.x, POOL_Y + 0.05, pos.z));
+        stream.geometry.dispose();
+        stream.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.045, 10, false);
+      };
+      let treeX = 5.2;
+      const respawnLeaf = (l: Leaf, anywhere = false) => {
+        l.p.set(treeX + between(-1.7, 1.2), anywhere ? between(POOL_Y + 0.4, 3.6) : between(1.6, 3.8), between(-0.8, 1.2));
+        l.rest = 0;
+      };
+      const layout = () => {
+        const w = el.clientWidth, h = el.clientHeight;
+        if (!w || !h) return;
+        renderer.setSize(w, h);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        const halfW = Math.tan((camera.fov * Math.PI) / 360) * camera.position.z * camera.aspect;
+        if (camera.aspect < 0.85) {          // phone: cup high, tree behind the words
+          cup.position.set(0.85, -0.35, 0); cup.scale.setScalar(0.78);
+          lip.set(0.62, -0.55, 0.3); treeX = halfW - 0.2; tree.scale.setScalar(0.86);
+        } else if (camera.aspect < 1.3) {
+          cup.position.set(1.5, 1.85, 0); cup.scale.setScalar(0.95);
+          lip.set(1.22, 1.62, 0.3); treeX = halfW - 0.4; tree.scale.setScalar(1);
+        } else {
+          cup.position.set(1.95, 1.78, 0); cup.scale.setScalar(1.08);
+          lip.set(1.62, 1.52, 0.3); treeX = Math.min(halfW - 0.6, 5.6); tree.scale.setScalar(1.08);
+        }
+        tree.position.set(treeX, 0, -1.1);
+        poolUniforms.uImpact.value.set(0.5 + (lip.x - 0.85) / 17, 0.52);
+        buildStream();
+      };
+      layout();
+      leaves.forEach((l) => respawnLeaf(l, true));
+
+      const spawn = (d: Drop) => {
+        d.live = true;
+        d.r = between(0.011, 0.032);
+        d.p.set(lip.x + between(-0.05, 0.05), lip.y + between(-0.04, 0.04), lip.z + between(-0.07, 0.07));
+        // Leaves the lip sideways and slightly down, then gravity owns it.
+        d.v.set(between(-0.95, -0.55), between(-0.35, -0.05), between(-0.08, 0.08));
+      };
+      // Pre-fill the stream so the first frame is already pouring.
+      const step = (dt: number, t: number) => {
+        let budget = Math.round(dt * 560);
+        for (const d of particles) {
+          if (!d.live) { if (budget-- > 0) spawn(d); else continue; }
+          d.v.y -= 6.2 * dt;                                   // gravity
+          d.v.multiplyScalar(Math.exp(-0.55 * dt));            // drag / viscosity
+          if (pointer.active) {                                // the pointer stirs
+            const away = d.p.clone().sub(pointer.pos);
+            const dist = away.length();
+            if (dist < 1.1 && dist > 0.001) d.v.addScaledVector(away.normalize(), (1.1 - dist) * 7 * dt);
+          }
+          d.p.addScaledVector(d.v, dt);
+          if (d.p.y <= POOL_Y + 0.06) {
+            if (d.v.y < -1.6 && rand() < 0.16) {               // splash crown
+              d.p.y = POOL_Y + 0.07;
+              d.v.set(between(-0.9, 0.9), between(0.7, 1.7), between(-0.4, 0.4));
+              d.r *= 0.72;
+            } else d.live = false;
+          }
+        }
+        for (const l of leaves) {
+          if (l.rest > 0) { l.rest -= dt; if (l.rest <= 0) respawnLeaf(l); continue; }
+          l.p.y -= dt * 0.42;                                  // terminal velocity, leaf-like
+          l.p.x += Math.sin(t * 1.3 + l.phase) * dt * 0.55 - dt * 0.14;
+          l.p.z += Math.cos(t * 0.9 + l.phase) * dt * 0.22;
+          if (l.p.y <= POOL_Y + 0.1) { l.p.y = POOL_Y + 0.1; l.rest = between(2, 6); }
+        }
+      };
+
+      const pointer = { pos: new THREE.Vector3(0, 0, 0.3), active: false, strength: 0 };
+      const onPointer = (ev: PointerEvent) => {
+        const r = el.getBoundingClientRect();
+        const ndc = new THREE.Vector3(((ev.clientX - r.left) / r.width) * 2 - 1,
+          -((ev.clientY - r.top) / r.height) * 2 + 1, 0.5).unproject(camera);
+        const dir = ndc.sub(camera.position).normalize();
+        pointer.pos.copy(camera.position).addScaledVector(dir, (0.3 - camera.position.z) / dir.z);
+        pointer.active = true; pointer.strength = 1;
+        poolUniforms.uStir.value.set(0.5 + pointer.pos.x / 17, 0.5, 1);
+      };
+      const onLeave = () => { pointer.active = false; };
+      el.addEventListener("pointermove", onPointer);
+      el.addEventListener("pointerleave", onLeave);
+
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3();
+      const draw = (t: number) => {
+        particles.forEach((d, i) => {
+          // Droplets stretch along their fall, the way a real stream necks.
+          const stretch = d.live ? 1 + Math.min(Math.abs(d.v.y) * 0.35, 1.6) : 0;
+          q.setFromEuler(e.set(0, 0, d.live ? Math.atan2(d.v.x, -d.v.y) * 0.6 : 0));
+          m.compose(d.p, q, s.set(d.r, d.r * stretch, d.r));
+          drops.setMatrixAt(i, m);
+        });
+        drops.instanceMatrix.needsUpdate = true;
+        leaves.forEach((l, i) => {
+          const flat = l.rest > 0;
+          q.setFromEuler(e.set(
+            flat ? -Math.PI / 2 + 0.25 : t * l.spin + l.phase,
+            l.phase + (flat ? 0 : t * 0.4),
+            Math.sin(t * 1.3 + l.phase) * 0.7));
+          m.compose(l.p, q, s.set(l.s, l.s, l.s));
+          falling.setMatrixAt(i, m);
+        });
+        falling.instanceMatrix.needsUpdate = true;
+        poolUniforms.uTime.value = t;
+        poolUniforms.uStir.value.z *= 0.97;
+        renderer.render(scene, camera);
+      };
+
+      for (let i = 0; i < 150; i++) step(1 / 60, i / 60);
+      draw(2.5);
+
+      let raf = 0, last = performance.now(), running = !reduced;
+      const loop = (now: number) => {
+        if (!running) return;
+        const dt = Math.min((now - last) / 1000, 0.05);
+        last = now;
+        step(dt, now / 1000);
+        cup.position.y += Math.sin(now / 1400) * 0.0006;
+        draw(now / 1000);
+        raf = requestAnimationFrame(loop);
+      };
+      if (running) raf = requestAnimationFrame(loop);
+      const onVis = () => {
+        if (document.hidden) { running = false; cancelAnimationFrame(raf); }
+        else if (!reduced && !running) { running = true; last = performance.now(); raf = requestAnimationFrame(loop); }
+      };
+      document.addEventListener("visibilitychange", onVis);
+      const ro = new ResizeObserver(() => { layout(); if (!running) draw(2.5); });
+      ro.observe(el);
+
+      cleanup = () => {
+        running = false; cancelAnimationFrame(raf); ro.disconnect();
+        document.removeEventListener("visibilitychange", onVis);
+        el.removeEventListener("pointermove", onPointer);
+        el.removeEventListener("pointerleave", onLeave);
+        scene.traverse((o) => {
+          const mesh = o as InstanceType<typeof THREE.Mesh>;
+          mesh.geometry?.dispose?.();
+          const mat = mesh.material as { dispose?: () => void } | undefined;
+          mat?.dispose?.();
+        });
+        renderer.dispose();
+        renderer.domElement.remove();
+      };
+    })();
+
+    return () => { disposed = true; cleanup(); };
+  }, []);
+
+  return <div ref={mount} aria-hidden="true" className="absolute inset-0" />;
+}
