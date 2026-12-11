@@ -118,7 +118,7 @@ export default function Home() {
 
             {/* Subtitle */}
             <p className="mt-6 max-w-xl text-base sm:text-lg leading-relaxed text-stone-200">
-              Used tea leaves upcycled into handcrafted pen stands, stationery, and mini furniture.
+              Used tea leaves upcycled into handcrafted pen stands, stationery, and decor.
               An independent circular-economy brand converting urban chai waste into durable goods.
             </p>
 
@@ -454,12 +454,12 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Bento Card 5: Mini Furniture Showcase (2 cols) */}
+            {/* Bento Card 5: Decor & Stationery Showcase (2 cols) */}
             <div className="md:col-span-2 lg:col-span-2 rounded-3xl glass-strong border border-white/50 p-6 sm:p-7 flex flex-col justify-between shadow-soft">
               <div className="flex items-center justify-between pb-3 border-b border-leaf-deep/10">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-tea">Signature Collection</span>
-                  <h4 className="font-display text-xl font-bold text-leaf-deep">Artisanal Mini Furniture</h4>
+                  <h4 className="font-display text-xl font-bold text-leaf-deep">Artisanal Decor & Stationery</h4>
                 </div>
                 <Link href="/products" className="text-xs font-semibold text-leaf-deep hover:underline">
                   Browse range &rarr;
@@ -469,27 +469,27 @@ export default function Home() {
               <div className="grid grid-cols-2 gap-4 my-3">
                 <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-kraft group">
                   <Image
-                    src="/products/mini-chair.jpg"
-                    alt="Mini Chair"
+                    src="/products/wall-leaf-tile.jpg"
+                    alt="Wall Leaf Tile"
                     fill
                     className="object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent p-3 flex flex-col justify-end text-white">
-                    <p className="text-xs font-bold">Mini Chair</p>
-                    <p className="text-[11px] text-amber-200">₹{priceOf("mini-chair")} &bull; 200 chai cups</p>
+                    <p className="text-xs font-bold">Wall Leaf Tile</p>
+                    <p className="text-[11px] text-amber-200">₹{priceOf("wall-leaf-tile")} &bull; 15 chai cups</p>
                   </div>
                 </div>
 
                 <div className="relative aspect-[4/3] rounded-2xl overflow-hidden bg-kraft group">
                   <Image
-                    src="/products/mini-table.jpg"
-                    alt="Mini Table"
+                    src="/products/leaf-notebook.jpg"
+                    alt="Leaf Notebook"
                     fill
                     className="object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent p-3 flex flex-col justify-end text-white">
-                    <p className="text-xs font-bold">Mini Table</p>
-                    <p className="text-[11px] text-amber-200">₹{priceOf("mini-table")} &bull; 240 chai cups</p>
+                    <p className="text-xs font-bold">Leaf Notebook</p>
+                    <p className="text-[11px] text-amber-200">₹{priceOf("leaf-notebook")} &bull; 30 chai cups</p>
                   </div>
                 </div>
               </div>

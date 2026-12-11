@@ -6,7 +6,7 @@ import BrandLogo from "@/components/ui/BrandLogo";
 
 export const metadata: Metadata = {
   title: "Our Process — TeaRX",
-  description: "How used tea leaves become pen stands, stationery, and mini furniture.",
+  description: "How used tea leaves become pen stands, stationery, and decor.",
 };
 
 export default function ProcessPage() {

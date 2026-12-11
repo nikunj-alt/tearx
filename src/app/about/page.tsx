@@ -52,7 +52,7 @@ export default function AboutPage() {
               In our project, we collect that chaipatti and give it a second
               life. Through cleaning, drying, and pressing the leaves with
               natural binders, we shape them into things people actually use:
-              pen stands, stationery, mini chairs and tables, and decor.
+              pen stands, stationery, and decor.
             </p>
             <p>
               TeaRX is our brand for this idea — proof that a household waste

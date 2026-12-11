@@ -29,7 +29,7 @@ export const processSteps: ProcessStep[] = [
   {
     n: 6,
     title: "Shape it",
-    body: "The dough is pressed and moulded into pen stands, stationery, mini chairs, tables, and decor — each piece shaped by hand.",
+    body: "The dough is pressed and moulded into pen stands, stationery, and decor — each piece shaped by hand.",
   },
   {
     n: 7,

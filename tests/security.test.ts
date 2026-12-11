@@ -57,11 +57,11 @@ test("cart items merge duplicates and cap aggregate quantity", () => {
     mergeCartItems([
       { slug: "leaf-pen-stand", qty: 2 },
       { slug: "leaf-pen-stand", qty: 3 },
-      { slug: "mini-chair", qty: 1 },
+      { slug: "leaf-notebook", qty: 1 },
     ]),
     [
       { slug: "leaf-pen-stand", qty: 5 },
-      { slug: "mini-chair", qty: 1 },
+      { slug: "leaf-notebook", qty: 1 },
     ],
   );
   assert.equal(mergeCartItems([{ slug: "x", qty: 60 }, { slug: "x", qty: 60 }]), null);
@@ -94,7 +94,7 @@ test("admin product validation", () => {
     category: "pen-stands",
     price: 499,
     image: "/products/leaf-pen-stand.jpg",
-    related: ["mini-chair"],
+    related: ["leaf-notebook"],
   };
   assert.ok("product" in validateProductInput(base));
   assert.ok("error" in validateProductInput({ ...base, price: -1 }));
