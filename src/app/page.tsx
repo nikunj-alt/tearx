@@ -20,6 +20,7 @@ import BrandLogo from "@/components/ui/BrandLogo";
 import { useAppSettings } from "@/context/AppSettingsContext";
 import { useCart } from "@/components/cart/CartProvider";
 import { useWeather } from "@/hooks/useWeather";
+import { useSiteContent } from "@/hooks/useSiteContent";
 
 function formatTime(date: Date) {
   return date.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
@@ -53,6 +54,7 @@ export default function Home() {
   const { addItem } = useCart();
   const [activeWeatherDay, setActiveWeatherDay] = useState<number>(0);
   const { weather, loading, error, permissionDenied, refreshLocation } = useWeather();
+  const c = useSiteContent();
 
   const featuredExplicit = products.filter((p) => p.featured);
   const featured = [
@@ -98,41 +100,40 @@ export default function Home() {
             <div className="mb-6 inline-flex items-center gap-2.5 rounded-full bg-white/10 pl-1.5 pr-4 py-1.5 text-xs font-semibold uppercase tracking-widest text-emerald-200 backdrop-blur-md border border-white/15">
               <BrandLogo className="h-6 w-6 ring-1 ring-white/40" sizes="24px" priority />
               <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>TOOLS & ADVISORY FOR EVERY CIRCULAR DECISION</span>
+              <span>{c.hero_eyebrow}</span>
             </div>
 
             {/* Headline matching video: GROW + SMARTER (italic serif) */}
             <div className="space-y-1">
               <h1 className="font-display text-4xl font-extrabold tracking-tight text-white sm:text-6xl lg:text-7xl leading-none">
-                GROW
+                {c.hero_title}
               </h1>
               <div className="flex items-baseline gap-3 flex-wrap">
                 <span className="font-serif italic font-normal text-amber-200 text-5xl sm:text-6xl lg:text-7xl leading-none">
-                  SMARTER
+                  {c.hero_title_accent}
                 </span>
                 <span className="font-display text-xl sm:text-2xl font-light text-white/90 tracking-wide">
-                  with <strong className="font-bold text-emerald-400">TeaRX</strong>
+                  with <strong className="font-bold text-emerald-400">{c.store_name}</strong>
                 </span>
               </div>
             </div>
 
             {/* Subtitle */}
             <p className="mt-6 max-w-xl text-base sm:text-lg leading-relaxed text-stone-200">
-              Used tea leaves upcycled into handcrafted pen stands, stationery, and decor.
-              An independent circular-economy brand converting urban chai waste into durable goods.
+              {c.hero_subtitle}
             </p>
 
             {/* Dual Pill Action Buttons */}
             <div className="mt-8 flex flex-wrap items-center gap-4">
               <Link href="/products">
                 <button className="flex items-center gap-2.5 rounded-full bg-white px-7 py-3.5 text-sm font-semibold text-soil shadow-natural hover:bg-stone-100 hover:scale-[1.02] active:scale-[0.98] transition-all">
-                  <span>Shop the Range</span>
+                  <span>{c.hero_cta_primary}</span>
                   <ArrowRightIcon className="h-4 w-4" />
                 </button>
               </Link>
               <Link href="/process">
                 <button className="flex items-center gap-2.5 rounded-full bg-white/10 hover:bg-white/20 px-7 py-3.5 text-sm font-semibold text-white backdrop-blur-md border border-white/30 hover:scale-[1.02] active:scale-[0.98] transition-all">
-                  <span>The 7-Step Method</span>
+                  <span>{c.hero_cta_secondary}</span>
                 </button>
               </Link>
             </div>

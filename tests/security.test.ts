@@ -16,6 +16,7 @@ import {
   validateProductInput,
   sniffImageType,
 } from "../src/lib/validation.ts";
+import { CONTENT_DEFAULTS, mergeContent } from "../src/lib/site-content.ts";
 
 const SECRET = "test-secret-at-least-16-chars";
 
@@ -142,4 +143,20 @@ test("schema.sql and migrations stay in parity for security objects", () => {
     assert.ok(migration.includes(token), `migration missing ${token}`);
   }
   assert.ok(schema.includes("role text not null default 'customer'"));
+});
+
+test("site content falls back to shipped defaults", () => {
+  assert.deepEqual(mergeContent([]), { ...CONTENT_DEFAULTS });
+  const merged = mergeContent([
+    { key: "hero_title", value: "BREW" },
+    { key: "hero_subtitle", value: "   " },
+    { key: "not_a_key", value: "x" },
+    { key: "cod_enabled", value: "false" },
+  ]);
+  assert.equal(merged.hero_title, "BREW");
+  assert.equal(merged.hero_subtitle, CONTENT_DEFAULTS.hero_subtitle);
+  assert.equal(merged.cod_enabled, "false");
+  assert.ok(!("not_a_key" in merged));
+  const schema = readFileSync(new URL("../supabase/schema.sql", import.meta.url), "utf8");
+  assert.ok(schema.includes("create table if not exists public.site_content"));
 });

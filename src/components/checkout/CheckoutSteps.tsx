@@ -16,6 +16,7 @@ import StepShipping from "./StepShipping";
 import StepPayment from "./StepPayment";
 import StepReview from "./StepReview";
 import AccountModal from "@/components/auth/AccountModal";
+import { useSiteContent } from "@/hooks/useSiteContent";
 
 const STEPS = ["Shipping", "Payment", "Review"];
 
@@ -44,7 +45,9 @@ export default function CheckoutSteps() {
   const [customer, setCustomer] = useState<CustomerDetails>(initialCustomer);
   const [customerErrors, setCustomerErrors] = useState<Partial<Record<keyof CustomerDetails, string>>>({});
 
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
+  const [chosenMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
+  const codEnabled = useSiteContent().cod_enabled === "true";
+  const paymentMethod: PaymentMethod = codEnabled ? chosenMethod : "card";
   const [card, setCard] = useState({ cardName: "", cardNumber: "", expiry: "", cvv: "" });
   const [cardErrors, setCardErrors] = useState<Record<string, string>>({});
 

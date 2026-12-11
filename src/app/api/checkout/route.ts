@@ -7,6 +7,7 @@ import { ensureUserRow, resolveRequestUserId } from "@/lib/server/users";
 import { mergeCartItems, validateCustomer, MAX_CART_SUBTOTAL_INR } from "@/lib/validation";
 import type { CustomerDetails, PaymentMethod } from "@/lib/types";
 import { sendOrderConfirmationEmail } from "@/lib/server/email";
+import { getSiteContent } from "@/lib/server/site-content";
 
 function generateOrderId(): string {
   return `ECB-${Date.now().toString(36).toUpperCase()}-${randomUUID().slice(0, 8).toUpperCase()}`;
@@ -63,6 +64,10 @@ export async function POST(req: NextRequest) {
       body.paymentMethod === "cod" ? "cod" : body.paymentMethod === "card" || body.paymentMethod === undefined ? "card" : "cod";
     if (body.paymentMethod !== undefined && body.paymentMethod !== "cod" && body.paymentMethod !== "card") {
       return NextResponse.json({ ok: false, error: "Invalid payment method." }, { status: 400 });
+    }
+    // Admin COD toggle, enforced server-side (defaults to enabled, fail-soft).
+    if (paymentMethod === "cod" && (await getSiteContent()).cod_enabled !== "true") {
+      return NextResponse.json({ ok: false, error: "Cash on Delivery is currently unavailable." }, { status: 400 });
     }
     const customer = validateCustomer(body.customer);
     if (!customer) {

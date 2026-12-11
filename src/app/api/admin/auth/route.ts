@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, connection } from "next/server";
 import { isDbAdmin } from "@/lib/server/admin-role";
 
 /**
@@ -9,5 +9,6 @@ import { isDbAdmin } from "@/lib/server/admin-role";
  * gate the dashboard.
  */
 export async function GET() {
+  await connection(); // session-dependent: never prerender/cache
   return NextResponse.json({ authed: await isDbAdmin() });
 }

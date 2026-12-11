@@ -1,10 +1,14 @@
+"use client";
+
 import React from "react";
 import Link from "next/link";
-import { CONTACT_EMAIL, INSTAGRAM_HANDLE, INSTAGRAM_URL, NAV_LINKS } from "@/lib/constants";
+import { NAV_LINKS } from "@/lib/constants";
+import { useSiteContent } from "@/hooks/useSiteContent";
 import BrandLogo from "@/components/ui/BrandLogo";
 import Container from "./Container";
 
 export default function Footer() {
+  const c = useSiteContent();
   return (
     <footer className="relative mt-auto overflow-hidden bg-soil text-oat border-t border-leaf-deep/20 pt-16 pb-8">
       {/* Background ambient lighting */}
@@ -26,15 +30,15 @@ export default function Footer() {
                 sizes="40px"
               />
               <span className="font-display text-lg font-bold tracking-tight text-white">
-                TeaRX
+                {c.store_name}
               </span>
             </div>
             <p className="mt-3 text-xs leading-relaxed text-stone/80">
-              An independent home & desk goods brand transforming urban chai waste streams into heirloom sustainable crafts and circular products.
+              {c.footer_blurb}
             </p>
             <div className="mt-4 flex items-center gap-2 text-[11px] text-emerald-400">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span>100% Upcycled &bull; Zero Plastic</span>
+              <span>{c.footer_badge}</span>
             </div>
           </div>
 
@@ -65,25 +69,25 @@ export default function Footer() {
             <h3 className="text-xs font-semibold uppercase tracking-wider text-tea">Advisory & Contact</h3>
             <ul className="mt-3 space-y-2 text-xs text-stone">
               <li>
-                <a href={`mailto:${CONTACT_EMAIL}`} className="hover:text-white transition-colors">
-                  {CONTACT_EMAIL}
+                <a href={`mailto:${c.contact_email}`} className="hover:text-white transition-colors">
+                  {c.contact_email}
                 </a>
               </li>
               <li>
-                <a href={INSTAGRAM_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 hover:text-white transition-colors" aria-label="TeaRX on Instagram">
+                <a href={c.instagram_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 hover:text-white transition-colors" aria-label="TeaRX on Instagram">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r="0.6" fill="currentColor" stroke="none" /></svg>
-                  Instagram {INSTAGRAM_HANDLE}
+                  Instagram {c.instagram_handle}
                 </a>
               </li>
               <li>Customer Care Team</li>
-              <li>Indore, Madhya Pradesh, India</li>
+              <li>{c.footer_location}</li>
             </ul>
           </div>
 
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-tea">The Circular Promise</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-tea">{c.footer_promise_title}</h3>
             <p className="mt-3 text-xs leading-relaxed text-stone">
-              Every single piece is bonded exclusively with natural plant-based binders and cured under natural sunlight. Returns to the earth within 90 days of composting.
+              {c.footer_promise}
             </p>
             <div className="mt-4 rounded-xl bg-white/5 p-3 border border-white/5">
               <p className="text-[11px] font-medium text-white/90">Curious about the recipe?</p>
@@ -112,7 +116,7 @@ export default function Footer() {
             <div className="mt-[-2vw] sm:mt-[-2.5vw] flex items-center justify-center gap-3">
               <span className="h-px w-12 sm:w-24 bg-tea/40" />
               <span className="font-display text-xs sm:text-sm font-semibold tracking-[0.35em] text-tea uppercase">
-                CIRCULAR GOODS
+                {c.tagline}
               </span>
               <span className="h-px w-12 sm:w-24 bg-tea/40" />
             </div>
@@ -121,7 +125,7 @@ export default function Footer() {
 
         {/* Bottom copyright row */}
         <div className="border-t border-white/10 pt-6 flex flex-col items-center justify-between gap-3 text-[11px] text-stone sm:flex-row">
-          <span>&copy; 2026 TeaRX. All rights reserved.</span>
+          <span>{c.footer_copyright}</span>
           <div className="flex items-center gap-4">
             <Link href="/cookie-policy" className="hover:text-white transition-colors">
               Cookie Policy
