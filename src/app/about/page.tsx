@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Container from "@/components/layout/Container";
-import SectionHeading from "@/components/ui/SectionHeading";
+import { ContentHeading, ContentParagraphs, CText } from "@/components/content/SiteContent";
 import { LeafIcon } from "@/components/icons";
 import BrandLogo from "@/components/ui/BrandLogo";
 
@@ -30,35 +30,15 @@ const values = [
 export default function AboutPage() {
   return (
     <Container className="py-16 sm:py-24">
-      <SectionHeading
-        tag="Our story"
-        title="The idea behind TeaRX"
-        subtitle="We're a small team building TeaRX around one idea: waste tea leaves are a resource, not rubbish."
-      />
+      <ContentHeading tag="about_tag" title="about_title" subtitle="about_subtitle" />
 
       <div className="mt-12 grid gap-10 lg:grid-cols-3">
         <div className="rounded-biophilic shadow-soft ring-1 ring-leaf-deep/8 bg-white/70 p-8 lg:col-span-2">
           <div className="flex items-center gap-3">
             <BrandLogo className="h-11 w-11 ring-2 ring-leaf-deep/15 shadow-soft" sizes="44px" />
-            <h2 className="text-2xl font-medium text-leaf-deep">Where it started</h2>
+            <h2 className="text-2xl font-medium text-leaf-deep"><CText k="about_heading" /></h2>
           </div>
-          <div className="mt-4 space-y-4 text-base leading-relaxed text-moss">
-            <p>
-              Every day, millions of cups of chai are drunk in India. After the
-              last sip, the used tea leaves — <em>chaipatti</em> — are almost
-              always thrown away. That&apos;s a lot of organic waste going nowhere.
-            </p>
-            <p>
-              In our project, we collect that chaipatti and give it a second
-              life. Through cleaning, drying, and pressing the leaves with
-              natural binders, we shape them into things people actually use:
-              pen stands, stationery, and decor.
-            </p>
-            <p>
-              TeaRX is our brand for this idea — proof that a household waste
-              stream can become a small, useful product line.
-            </p>
-          </div>
+          <ContentParagraphs k="about_body" className="mt-4 space-y-4 text-base leading-relaxed text-moss" />
         </div>
 
         <div className="rounded-biophilic bg-leaf-deep p-8 text-oat shadow-natural">

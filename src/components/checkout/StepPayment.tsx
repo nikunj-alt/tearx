@@ -3,6 +3,7 @@
 import Input from "@/components/ui/Input";
 import { ShieldIcon } from "@/components/icons";
 import type { PaymentMethod } from "@/lib/types";
+import { useSiteContent } from "@/hooks/useSiteContent";
 
 export default function StepPayment({
   paymentMethod,
@@ -23,6 +24,7 @@ export default function StepPayment({
   errors: { cardName?: string; cardNumber?: string; expiry?: string; cvv?: string };
   onChange: (field: string, value: string) => void;
 }) {
+  const codEnabled = useSiteContent().cod_enabled === "true";
   return (
     <div>
       <div className="mb-5 flex items-start gap-3 rounded-xl border border-sprout/30 bg-sprout/8 p-4">
@@ -39,7 +41,7 @@ export default function StepPayment({
         {([
           { value: "cod" as const, title: "Cash on Delivery (COD)", body: "Pay in cash or UPI when your order arrives. No card needed." },
           { value: "card" as const, title: "Card", body: "Pay now by debit or credit card." },
-        ]).map((option) => (
+        ]).filter((o) => codEnabled || o.value !== "cod").map((option) => (
           <button
             key={option.value}
             type="button"

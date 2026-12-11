@@ -14,6 +14,7 @@ function mapOrder(row: OrderRow): Order {
     createdAt: row.created_at,
     status: (row.status as OrderStatus) || "pending",
     deliveryDate: row.delivery_date ?? null,
+    paymentMethod: row.payment_method ?? row.customer?.paymentMethod ?? "card",
   };
 }
 
