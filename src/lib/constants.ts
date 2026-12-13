@@ -1,6 +1,6 @@
 export const SITE_NAME = "TeaRX";
 export const SITE_TAGLINE = "Used tea leaves make useful things.";
-export const CONTACT_EMAIL = "hello@ecobrew.in";
+export const CONTACT_EMAIL = "tearx.hello@gmail.com";
 export const INSTAGRAM_URL = "https://www.instagram.com/tearx.hello/";
 export const INSTAGRAM_HANDLE = "@tearx.hello";
 

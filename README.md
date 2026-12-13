@@ -29,7 +29,7 @@ TeaRX is a circular-economy brand by **Team ECONEXIS** that upcycles used tea
 leaves (*chai patti*) — the stuff usually scraped into a bin after every cup —
 into useful, everyday products. The leaves are combined with **rice flour,
 neem, and gond** (natural gum), shaped, and finished into goods designed to be
-affordable, with planned prices in the **₹25–₹50** range.
+affordable, with planned prices in the **₹25–₹199** range.
 
 This repository is the TeaRX storefront: a Next.js e-commerce app where
 customers browse the catalog, check out, sign in with Google, and track their
@@ -58,7 +58,7 @@ flowchart LR
 | 🖊️ Pen & diya stands | Yesterday's chai |
 | ⚖️ Paperweights | Yesterday's chai |
 
-Planned price range: **₹25–₹50** — sustainability that doesn't need a loan.
+Planned price range: **₹25–₹199** — sustainability that doesn't need a loan.
 
 ## 🎯 Why it matters
 
