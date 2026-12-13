@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { products } from "@/lib/data/products";
+import { getInitialProducts } from "@/lib/server/products";
 import { seoContent } from "@/lib/server/seo";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const product = products.find((p) => p.slug === slug);
+  // Live catalogue, so deleted products get no SEO title either.
+  const product = (await getInitialProducts()).find((p) => p.slug === slug);
   // Product-driven, with an editable suffix. Unknown slug keeps title-only
   // metadata, so the shop description is still inherited as before.
   const { seo_product_suffix } = await seoContent();

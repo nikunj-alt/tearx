@@ -23,8 +23,8 @@ export default function ProductDetailPage() {
   const c = useSiteContent();
   const product = getProduct(slug);
 
-  // The catalogue starts from the static list and swaps in the database
-  // one; a product added in the admin panel only exists after that fetch.
+  // The catalogue is read on the server; this only covers that read
+  // failing, when the client fetch has not settled yet.
   // Show loading until it settles instead of 404-ing a direct visit.
   if (!product && loading) {
     return (

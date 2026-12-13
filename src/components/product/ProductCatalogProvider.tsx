@@ -5,8 +5,7 @@ import type { ReactNode } from "react";
 import type { SupabaseClient, RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import type { Category, Product } from "@/lib/types";
 import type { ProductRow } from "@/lib/supabase-types";
-import { fetchProducts, mapProductRow } from "@/lib/services/products";
-import { products as staticProducts } from "@/lib/data/products";
+import { fetchProducts, mapProductRow, pruneRelatedProducts } from "@/lib/services/products";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
 
 interface CatalogContextValue {
@@ -19,19 +18,30 @@ interface CatalogContextValue {
 
 const CatalogContext = createContext<CatalogContextValue | null>(null);
 
-export function ProductCatalogProvider({ children }: { children: ReactNode }) {
-  const [products, setProducts] = useState<Product[]>(staticProducts);
-  // True until the first database fetch settles (success or failure).
-  // Consumers must not treat "not in the static list yet" as "does not
-  // exist" while this is true — admin-added products arrive with the fetch.
-  const [loading, setLoading] = useState(true);
-  const loadedFromDb = useRef(false);
+export function ProductCatalogProvider({
+  children,
+  initialProducts = [],
+}: {
+  children: ReactNode;
+  /** Live catalogue read on the server (getInitialProducts), so first
+   *  paint is already the database one. Empty only if that read failed. */
+  initialProducts?: Product[];
+}) {
+  const [products, setProducts] = useState<Product[]>(initialProducts);
+  // True only when we have nothing real to show yet. Consumers must not
+  // treat "not loaded yet" as "does not exist" while this is true.
+  const [loading, setLoading] = useState(initialProducts.length === 0);
+  const loadedFromDb = useRef(initialProducts.length > 0);
 
   const reload = useCallback(async () => {
     try {
       const fetched = await fetchProducts();
-      loadedFromDb.current = fetched.length > 0;
-      setProducts(fetched.length ? fetched : staticProducts);
+      // null = could not read it; keep the server snapshot, never a
+      // hardcoded list. [] = the table really is empty.
+      if (fetched) {
+        loadedFromDb.current = true;
+        setProducts(fetched);
+      }
     } catch {
       // keep whatever we have
     } finally {
@@ -44,9 +54,11 @@ export function ProductCatalogProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
         const fetched = await fetchProducts();
-        loadedFromDb.current = fetched.length > 0;
         if (!alive) return;
-        setProducts(fetched.length ? fetched : staticProducts);
+        if (fetched) {
+          loadedFromDb.current = true;
+          setProducts(fetched);
+        }
       } catch {
         // keep whatever we have
       } finally {
@@ -80,8 +92,7 @@ export function ProductCatalogProvider({ children }: { children: ReactNode }) {
           setProducts((prev) => {
             if (payload.eventType === "DELETE") {
               const slug = payload.old?.slug as string | undefined;
-              const next = prev.filter((p) => p.slug !== slug);
-              return next.length ? next : staticProducts;
+              return pruneRelatedProducts(prev.filter((p) => p.slug !== slug));
             }
             const row = payload.new as unknown as ProductRow | undefined;
             if (!row?.slug) return prev;
@@ -90,7 +101,7 @@ export function ProductCatalogProvider({ children }: { children: ReactNode }) {
             const next = exists
               ? prev.map((p) => (p.slug === mapped.slug ? mapped : p))
               : [...prev, mapped];
-            return next;
+            return pruneRelatedProducts(next);
           });
         },
       )

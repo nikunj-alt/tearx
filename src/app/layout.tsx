@@ -27,6 +27,7 @@ const cormorant = Cormorant_Garamond({
 
 import { AppSettingsProvider } from "@/context/AppSettingsContext";
 import { seoContent } from "@/lib/server/seo";
+import { getInitialProducts } from "@/lib/server/products";
 
 export async function generateMetadata() {
   const c = await seoContent();
@@ -40,13 +41,14 @@ export async function generateMetadata() {
   };
 }
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const initialProducts = await getInitialProducts();
   return (
     <html lang="en" className={`${bricolage.variable} ${inter.variable} ${cormorant.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <AppSettingsProvider>
           <AuthProvider>
-            <ProductCatalogProvider>
+            <ProductCatalogProvider initialProducts={initialProducts}>
               <CartProvider>
                 <StorefrontChrome>{children}</StorefrontChrome>
               </CartProvider>

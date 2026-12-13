@@ -50,23 +50,37 @@ export function mapProductRow(row: ProductRow): Product {
   };
 }
 
-/** Load the catalog: Supabase first, static data as fallback. */
-export async function fetchProducts(): Promise<Product[]> {
-  if (!isSupabaseConfigured()) return staticProducts;
+/** Drop related slugs that are no longer in the catalogue, so a deleted
+ *  product never leaks into the rendered page or its serialized props. */
+export function pruneRelatedProducts(list: Product[]): Product[] {
+  const slugs = new Set(list.map((p) => p.slug));
+  return list.map((p) => ({
+    ...p,
+    related: (p.related ?? []).filter((slug) => slugs.has(slug)),
+  }));
+}
+
+/**
+ * Load the live catalogue from Supabase. Returns null when it cannot be
+ * read (unconfigured or a failed fetch) and [] only for a genuinely empty
+ * table. There is deliberately no static fallback: rendering a hardcoded
+ * list is what showed deleted products and old prices on first load.
+ */
+export async function fetchProducts(): Promise<Product[] | null> {
+  if (!isSupabaseConfigured()) return null;
   try {
     const { data, error } = await db
       .from("ecobrew_products")
       .select("*")
       .order("created_at", { ascending: true });
     if (error) {
-      console.warn("Failed to fetch products from Supabase, using static catalog:", error.message);
-      return staticProducts;
+      console.warn("Failed to fetch products from Supabase:", error.message);
+      return null;
     }
-    if (data && data.length > 0) return data.map(mapProductRow);
-    return staticProducts;
+    return pruneRelatedProducts((data ?? []).map(mapProductRow));
   } catch (e) {
-    console.warn("Failed to fetch products, using static catalog:", e);
-    return staticProducts;
+    console.warn("Failed to fetch products:", e);
+    return null;
   }
 }
 

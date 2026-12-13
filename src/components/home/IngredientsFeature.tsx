@@ -12,7 +12,14 @@ import { ArrowRightIcon } from "@/components/icons";
  * admin-editable (Site content → Home sections); the batch facts reuse
  * the editable home stats so the numbers can never drift apart.
  */
-export default function IngredientsFeature({ c }: { c: SiteContent }) {
+export default function IngredientsFeature({
+  c,
+  priceRange,
+}: {
+  c: SiteContent;
+  /** Live catalogue range from the homepage; null while it is loading. */
+  priceRange: string | null;
+}) {
   const [active, setActive] = useState(0);
   const tabs = useRef<Array<HTMLButtonElement | null>>([]);
   const ingredients = ([1, 2, 3, 4] as const).map((n) => ({
@@ -23,7 +30,7 @@ export default function IngredientsFeature({ c }: { c: SiteContent }) {
   const facts = [
     { value: c.home_stat_4_value, label: c.home_stat_4_label },
     { value: c.home_stat_2_value, label: c.home_stat_2_label },
-    { value: c.home_stat_3_value, label: c.home_stat_3_label },
+    ...(priceRange ? [{ value: priceRange, label: c.home_stat_3_label }] : []),
   ];
   const current = ingredients[active];
 

@@ -22,6 +22,6 @@ export const NAV_LINKS: NavLink[] = [
 export const HOME_STATS = [
   { value: "4", label: "Ingredients in our material" },
   { value: "10–15", label: "Initial products per week" },
-  { value: "₹25–₹50", label: "Planned selling prices" },
+  { value: "₹25–₹199", label: "Planned selling prices" },
   { value: "~1 week", label: "Per production cycle" },
 ];

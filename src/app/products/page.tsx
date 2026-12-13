@@ -8,7 +8,7 @@ import BrandLogo from "@/components/ui/BrandLogo";
 import { useSiteContent } from "@/hooks/useSiteContent";
 
 export default function ProductsPage() {
-  const { products } = useProductCatalog();
+  const { products, loading } = useProductCatalog();
   const c = useSiteContent();
 
   return (
@@ -22,7 +22,19 @@ export default function ProductsPage() {
         <BrandLogo className="h-14 w-14 ring-2 ring-leaf-deep/15 shadow-soft" sizes="56px" />
       </div>
       <div className="mt-10">
-        <CategoryFilter products={products} />
+        {loading && products.length === 0 ? (
+          <div aria-busy="true" aria-label="Loading products" className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="space-y-4">
+                <div className="aspect-[4/5] animate-pulse rounded-biophilic bg-kraft" />
+                <div className="h-5 w-2/3 animate-pulse rounded bg-kraft" />
+                <div className="h-4 w-1/3 animate-pulse rounded bg-kraft" />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <CategoryFilter products={products} />
+        )}
       </div>
     </Container>
   );

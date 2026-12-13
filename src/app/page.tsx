@@ -34,7 +34,9 @@ export default function Home() {
   const heroProduct = products.find((p) => p.slug === "leaf-pen-stand") || products[0];
   const priceOf = (slug: string) => products.find((p) => p.slug === slug)?.price;
   const prices = products.map((p) => p.price);
-  const priceRange = prices.length ? `₹${Math.min(...prices)}–₹${Math.max(...prices)}` : c.home_stat_3_value;
+  // Derived from the live catalogue, never the editable stat text: a stale
+  // admin value must not contradict the products on the page.
+  const priceRange = prices.length ? `₹${Math.min(...prices)}–₹${Math.max(...prices)}` : null;
   const codEnabled = c.cod_enabled === "true";
 
   const carouselItems: CardStackItem[] = products.map((p) => ({
@@ -103,7 +105,7 @@ export default function Home() {
 
             {/* Buy path above the fold: real price range + payment, from live settings */}
             <p className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-white">
-              <span>{priceRange}</span>
+              {priceRange && <span>{priceRange}</span>}
               {codEnabled && <span className="rounded-full bg-emerald-400/20 px-3 py-1 text-xs text-emerald-100 border border-emerald-300/40">Cash on Delivery available</span>}
               <span className="font-medium text-white/75">{c.home_stat_2_value} pieces a week, small batches</span>
             </p>
@@ -290,12 +292,12 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Bento Card 2: Tea Cup Organiser */}
+            {/* Bento Card 2: Leaf Coaster Set */}
             <div className="rounded-3xl glass-strong border border-white/50 p-6 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
               <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-kraft">
                 <Image
-                  src="/products/tea-cup-organiser.jpg"
-                  alt="Tea Cup Organiser"
+                  src="/products/leaf-coaster-set.jpg"
+                  alt="Leaf Coaster Set"
                   fill
                   className="object-cover group-hover:scale-105 transition-transform duration-500"
                 />
@@ -307,9 +309,9 @@ export default function Home() {
                   {c.home_card_2_body}
                 </p>
                 <div className="mt-4 flex items-center justify-between pt-2 border-t border-leaf-deep/10">
-                  <span className="font-bold text-soil">₹{priceOf("tea-cup-organiser")}</span>
+                  <span className="font-bold text-soil">₹{priceOf("leaf-coaster-set")}</span>
                   <Link
-                    href="/products/tea-cup-organiser"
+                    href="/products/leaf-coaster-set"
                     className="text-xs font-semibold text-tea hover:underline"
                   >
                     {c.home_view_piece}
@@ -346,7 +348,7 @@ export default function Home() {
               </div>
             </div>
 
-            <IngredientsFeature c={c} />
+            <IngredientsFeature c={c} priceRange={priceRange} />
 
             {/* Bento Card 4: Decor & Stationery Showcase */}
             <div className="md:col-span-3 lg:col-span-2 rounded-3xl glass-strong border border-white/50 p-6 sm:p-7 flex flex-col justify-between shadow-soft">

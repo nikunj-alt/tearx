@@ -95,7 +95,10 @@ test("no content key is dead: each is read outside site-content (or via a key fa
     && !Object.values(NAV_CONTENT_KEYS).includes(k)
     && !Object.values(CATEGORY_CONTENT_KEYS).includes(k)
     // process steps via processStepsFrom
-    && !/^process_step_\d_/.test(k));
+    && !/^process_step_\d_/.test(k)
+    // the price range is derived from the live catalogue, so the editable
+    // value is kept only for the admin/DB record and never rendered
+    && k !== "home_stat_3_value");
   assert.deepEqual(dead, []);
 });
 
@@ -105,7 +108,7 @@ test("public copy matches the approved deck recipe and scale", () => {
     assert.ok(!all.includes(banned), banned);
   assert.equal(CONTENT_DEFAULTS.home_stat_1_value, "4");
   assert.equal(CONTENT_DEFAULTS.home_stat_2_value, "10–15");
-  assert.equal(CONTENT_DEFAULTS.home_stat_3_value, "₹25–₹50");
+  assert.equal(CONTENT_DEFAULTS.home_stat_3_value, "₹25–₹199");
   assert.match(CONTENT_DEFAULTS.process_step_3_body, /chai patti, rice flour and neem/);
   assert.match(CONTENT_DEFAULTS.process_step_6_body, /gond/);
   assert.match(CONTENT_DEFAULTS.footer_promise, /subject to testing/);
@@ -156,4 +159,27 @@ test("404 is the 3D chai scene with Nikunj's exact headline", () => {
   assert.match(scene, /await import\("three"\)/, "three loads only on the 404");
   for (const need of ["prefers-reduced-motion", "visibilitychange", "gravity", "POOL_Y", "pointermove"])
     assert.ok(scene.includes(need), need);
+});
+
+test("first paint is the live catalogue, never a hardcoded list", async () => {
+  const { products } = await import("../src/lib/data/products.ts");
+  // Snapshot of ECOBREW public.ecobrew_products, 2026-12-13.
+  assert.deepEqual(
+    Object.fromEntries(products.map((p) => [p.slug, p.price])),
+    {
+      "leaf-pen-stand": 49, "leaf-coaster-set": 99, "spoon-bookmark": 25,
+      "leaf-notebook": 199, "wall-leaf-tile": 39, "tea-soil-pots": 39,
+    },
+  );
+  const provider = readFileSync("src/components/product/ProductCatalogProvider.tsx", "utf8");
+  assert.ok(!provider.includes("data/products"), "provider must not seed static data");
+  assert.match(provider, /initialProducts/);
+  const service = readFileSync("src/lib/services/products.ts", "utf8");
+  assert.ok(!/return staticProducts/.test(service), "no static fetch fallback");
+  assert.match(readFileSync("src/app/layout.tsx", "utf8"), /getInitialProducts/);
+  assert.match(readFileSync("src/lib/server/products.ts", "utf8"), /ecobrew_products/);
+  for (const f of ["src/app/page.tsx", "src/lib/site-content.ts", "src/lib/data/products.ts"]) {
+    const t = readFileSync(f, "utf8");
+    assert.ok(!t.includes("tea-cup-organiser") && !t.includes("₹25–₹50"), f);
+  }
 });
