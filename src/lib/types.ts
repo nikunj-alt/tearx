@@ -123,8 +123,9 @@ export interface VendorAuditEntry {
   id: string; adminUserId: string; action: string; entityType: string;
   entityId: string | null; summary: string; createdAt: string;
 }
-/** One admin-entered record of a payout that was actually made. There is
- *  no balance and no formula behind it. */
+/** One admin-entered record of a payout that was actually made. A manual
+ *  cash record has no formula behind it; a paid TeaRX Coins redemption
+ *  also writes one of these, linked from the redemption row. */
 export interface VendorPayout {
   id: string; vendorAccountId: string; amount: number; payoutDate: string;
   period: string | null; note: string | null; createdAt: string;
@@ -135,10 +136,55 @@ export interface RetailerEnquiry {
   interest: string | null; status: string; createdAt: string;
   adminNote: string | null; followUpDate: string | null;
 }
+/** TeaRX Coins, admin API only. The SQL RPCs are the authority for every
+ *  write (see src/lib/coins.ts for the rules); these rows are loaded in
+ *  full, paginated, so balances never come from a truncated page. A
+ *  pending order carries its reference, total and dates only — never
+ *  anything about the customer. */
+export interface CoinPendingOrder {
+  id: string; total: number; status: string; createdAt: string;
+}
+export interface CoinSettlement {
+  id: string; orderId: string; orderTotalPaise: number; poolCoins: number;
+  basisTotalGrams: number; distributedBy: string; createdAt: string;
+}
+export interface CoinLedgerEntry {
+  id: string; vendorAccountId: string; settlementId: string | null;
+  redemptionId: string | null; entryType: string; coins: number;
+  orderReference: string | null; vendorGrams: number | null;
+  basisTotalGrams: number | null; reason: string | null;
+  createdBy: string | null; createdAt: string;
+}
+export interface CoinRedemption {
+  id: string; vendorAccountId: string; coins: number; status: string;
+  payoutId: string | null; createdAt: string;
+  decidedAt: string | null; paidAt: string | null;
+}
+export interface TeaRXCoinsData {
+  /** False when the coins tables could not be read (e.g. the migration
+   *  has not been applied yet) — the rest of Vendors still works. */
+  available: boolean;
+  /** When the program started; only orders created from here count. */
+  startsAt: string | null;
+  /** Delivered orders from before the start point, excluded for good. */
+  historicalDeliveredCount: number;
+  /** Delivered, in-program, not yet distributed, oldest first. */
+  pendingOrders: CoinPendingOrder[];
+  settlements: CoinSettlement[];
+  ledger: CoinLedgerEntry[];
+  redemptions: CoinRedemption[];
+  /** Every portal account, minimal fields, so coin rows always have a
+   *  name even when the accounts list itself is truncated. */
+  vendors: Array<{ id: string; fullName: string; stallName: string; approvalStatus: string }>;
+  /** Current eligible weight per approved vendor, computed server-side
+   *  from every collected kg/g collection, not just the loaded page. */
+  weights: Array<{ vendorAccountId: string; grams: number }>;
+}
 export interface VendorSubmissions {
   signups: VendorSignup[]; collections: CollectionRequest[]; retailers: RetailerEnquiry[];
   accounts: VendorAccount[]; payouts: VendorPayout[];
   batches: ProductionBatch[]; audit: VendorAuditEntry[];
+  coins: TeaRXCoinsData;
   counts: {
     signups: number; collections: number; retailers: number; accounts: number;
     payouts: number; batches: number; audit: number;

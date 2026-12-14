@@ -42,6 +42,14 @@ interface MockDbStore {
   retailerEnquiries: Map<string, MockRow>;
   vendorAccounts: Map<string, MockRow>;
   vendorPayouts: Map<string, MockRow>;
+  vendorAdminMeta: Map<string, MockRow>;
+  productionBatches: Map<string, MockRow>;
+  collectionRouting: Map<string, MockRow>;
+  vendorAuditLog: Map<string, MockRow>;
+  coinProgram: Map<string, MockRow>;
+  coinSettlements: Map<string, MockRow>;
+  coinLedger: Map<string, MockRow>;
+  coinRedemptions: Map<string, MockRow>;
   storage: Map<string, string>;
 }
 
@@ -80,6 +88,16 @@ function getMockDb(): MockDbStore {
       retailerEnquiries: new Map<string, MockRow>(),
       vendorAccounts: new Map<string, MockRow>(),
       vendorPayouts: new Map<string, MockRow>(),
+      vendorAdminMeta: new Map<string, MockRow>(),
+      productionBatches: new Map<string, MockRow>(),
+      collectionRouting: new Map<string, MockRow>(),
+      vendorAuditLog: new Map<string, MockRow>(),
+      // Empty on purpose: mock mode has no coins program start point, and
+      // the coins RPCs stay unimplemented — money maths lives in SQL only.
+      coinProgram: new Map<string, MockRow>(),
+      coinSettlements: new Map<string, MockRow>(),
+      coinLedger: new Map<string, MockRow>(),
+      coinRedemptions: new Map<string, MockRow>(),
       storage: new Map<string, string>(),
     };
   }
@@ -91,6 +109,14 @@ function getMockDb(): MockDbStore {
   globalStore.__tearx_mock_db.retailerEnquiries ??= new Map<string, MockRow>();
   globalStore.__tearx_mock_db.vendorAccounts ??= new Map<string, MockRow>();
   globalStore.__tearx_mock_db.vendorPayouts ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.vendorAdminMeta ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.productionBatches ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.collectionRouting ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.vendorAuditLog ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.coinProgram ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.coinSettlements ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.coinLedger ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.coinRedemptions ??= new Map<string, MockRow>();
   return globalStore.__tearx_mock_db;
 }
 
@@ -109,9 +135,21 @@ function mockTable(table: string): { rows: Map<string, MockRow>; pk: string } | 
     tearx_retailer_enquiries: { rows: db.retailerEnquiries, pk: "id" },
     tearx_vendor_accounts: { rows: db.vendorAccounts, pk: "id" },
     tearx_vendor_payouts: { rows: db.vendorPayouts, pk: "id" },
+    tearx_vendor_admin_meta: { rows: db.vendorAdminMeta, pk: "entity_type,entity_id" },
+    tearx_production_batches: { rows: db.productionBatches, pk: "id" },
+    tearx_collection_routing: { rows: db.collectionRouting, pk: "collection_id" },
+    tearx_vendor_audit_log: { rows: db.vendorAuditLog, pk: "id" },
+    tearx_coin_program: { rows: db.coinProgram, pk: "id" },
+    tearx_coin_settlements: { rows: db.coinSettlements, pk: "id" },
+    tearx_coin_ledger: { rows: db.coinLedger, pk: "id" },
+    tearx_coin_redemptions: { rows: db.coinRedemptions, pk: "id" },
   };
   return (tables[table] as { rows: Map<string, MockRow>; pk: string } | undefined) ?? null;
 }
+
+/** Map key for a row; pk may be composite ("entity_type,entity_id"). */
+const mockKeyOf = (row: MockRow, pk: string) =>
+  pk.split(",").map((c) => String(row[c] ?? "")).join("\u0000");
 
 type MockFilter = (item: MockRow) => boolean;
 
@@ -144,6 +182,18 @@ class MockQueryBuilder {
   in(col: string, vals: unknown[]) {
     const set = new Set(vals);
     this.filters.push((item) => set.has(item[col]));
+    return this;
+  }
+
+  gte(col: string, val: unknown) {
+    this.filters.push((item) => item[col] !== null && item[col] !== undefined
+      && (item[col] as string) >= (val as string));
+    return this;
+  }
+
+  lt(col: string, val: unknown) {
+    this.filters.push((item) => item[col] !== null && item[col] !== undefined
+      && (item[col] as string) < (val as string));
     return this;
   }
 
@@ -281,7 +331,9 @@ class MockSupabaseServerClient {
 
     const withDefaults = (row: MockRow): MockRow => {
       const out = { ...row };
-      if ((table === "ecobrew_contacts" || table === "ecobrew_reviews" || table === "tearx_vendor_payouts") && !out.id) {
+      if (["ecobrew_contacts", "ecobrew_reviews", "tearx_vendor_payouts", "tearx_vendor_audit_log",
+           "tearx_production_batches", "tearx_coin_settlements", "tearx_coin_ledger",
+           "tearx_coin_redemptions"].includes(table) && !out.id) {
         out.id = randomUUID();
       }
       if (table === "ecobrew_orders" && !out.id) out.id = `ECB-${Date.now()}`;
@@ -305,7 +357,7 @@ class MockSupabaseServerClient {
           // Validate the whole batch first, like a single SQL insert.
           const seen = new Set<string>();
           for (const row of rows) {
-            const key = String(row[target.pk] ?? "");
+            const key = mockKeyOf(row, target.pk);
             if (table === "ecobrew_users" && target.rows.has(key)) {
               return { data: null, error: { message: `User ID "${key}" is already taken.`, code: "23505" }, count: null };
             }
@@ -328,7 +380,7 @@ class MockSupabaseServerClient {
             }
             seen.add(key);
           }
-          for (const row of rows) target.rows.set(String(row[target.pk] ?? ""), row);
+          for (const row of rows) target.rows.set(mockKeyOf(row, target.pk), row);
           return { data: rows, error: null, count: null };
         });
       },
@@ -343,11 +395,11 @@ class MockSupabaseServerClient {
           const written: MockRow[] = [];
           for (const raw of Array.isArray(input) ? input : [input]) {
             const existing = [...target.rows.values()].find(
-              (r) => String(r[conflict] ?? "") === String(raw[conflict] ?? ""),
+              (r) => mockKeyOf(r, conflict) === mockKeyOf(raw, conflict),
             );
             if (existing && options?.ignoreDuplicates) continue;
             const row = existing ? { ...existing, ...raw } : withDefaults(raw);
-            target.rows.set(String(row[target.pk] ?? ""), row);
+            target.rows.set(mockKeyOf(row, target.pk), row);
             written.push(row);
           }
           return { data: written, error: null, count: null };
@@ -362,7 +414,7 @@ class MockSupabaseServerClient {
             if (!filters.every((f) => f(row))) continue;
             const next = { ...row, ...fields };
             target.rows.delete(key);
-            target.rows.set(String(next[target.pk] ?? key), next);
+            target.rows.set(mockKeyOf(next, target.pk) || key, next);
             affected.push(next);
           }
           return { data: affected, error: null, count: null };

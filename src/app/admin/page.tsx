@@ -10,7 +10,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { LayoutGrid, ShoppingBag, Package, Users as UsersIcon, Star, Inbox, Store, FileText, Settings as SettingsIcon, Search, Bell, Plus, RefreshCw, CalendarDays, ClipboardList, Download, Layers, Leaf, MapPin, PackageCheck, Phone, Printer, Route, TriangleAlert, Truck } from "lucide-react";
+import { LayoutGrid, ShoppingBag, Package, Users as UsersIcon, Star, Inbox, Store, FileText, Settings as SettingsIcon, Search, Bell, Plus, RefreshCw, CalendarDays, ClipboardList, Coins, Download, Layers, Leaf, MapPin, PackageCheck, Phone, Printer, Route, TriangleAlert, Truck } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import AccountModal from "@/components/auth/AccountModal";
 import BrandLogo from "@/components/ui/BrandLogo";
@@ -18,6 +18,7 @@ import { categoryLabels } from "@/lib/data/products";
 import { CONTENT_EDITOR_GROUPS, CONTENT_FIELDS, type SiteContent } from "@/lib/site-content";
 import { MAX_FREE_SHIPPING_THRESHOLD_INR, MAX_LOW_STOCK_THRESHOLD, MAX_SHIPPING_FEE_INR, MAX_STOCK_COUNT, storeRulesFromContent } from "@/lib/store-rules";
 import { formatINR, formatShortDate, ORDER_STATUS_LABELS } from "@/lib/utils";
+import { allocateCoins, coinBalance, coinsToInr, poolCoinsForOrderTotal, REDEMPTION_BLOCK_COINS } from "@/lib/coins";
 import type { Category, CollectionStatus, ContactMessage, Order, OrderStatus, Product, VendorApprovalStatus, VendorSubmissions } from "@/lib/types";
 
 type Tab = "overview" | "orders" | "products" | "users" | "reviews" | "contacts" | "vendors" | "content" | "settings";
@@ -674,8 +675,9 @@ function Contacts({ d, act }: { d: Data; act: Act }) {
 /* ================= TeaRX vendor operations centre =================
  * Real rows only, all through the admin-guarded /api/admin/vendors route:
  * portal accounts, signups, collection requests, shop enquiries, batches,
- * admin-entered payout records and the admin audit trail. No GPS or live
- * tracking, no wallet, no invented yields/CO2 — a planned date is a plan,
+ * admin-entered payout records, the TeaRX Coins ledger and the admin
+ * audit trail. No GPS or live tracking, no invented yields/CO2 — a
+ * planned date is a plan,
  * an actual quantity is what an admin recorded, and private notes stay
  * labelled private. */
 type VSignup = VendorSubmissions["signups"][number];
@@ -683,7 +685,7 @@ type VCollection = VendorSubmissions["collections"][number];
 type VRetailer = VendorSubmissions["retailers"][number];
 type VAccount = NonNullable<VendorSubmissions["accounts"]>[number];
 type VBatch = NonNullable<VendorSubmissions["batches"]>[number];
-type VendorView = "overview" | "collections" | "route" | "agenda" | "accounts" | "signups" | "shops" | "batches" | "activity";
+type VendorView = "overview" | "collections" | "route" | "agenda" | "accounts" | "coins" | "signups" | "shops" | "batches" | "activity";
 type Quick = "all" | "new" | "today" | "tomorrow" | "overdue" | "unassigned" | "unscheduled" | "high" | "week" | "collected";
 
 const COLLECTION_LABELS: Record<CollectionStatus, string> = {
@@ -748,7 +750,7 @@ function downloadCsv(name: string, rows: unknown[][]) {
   URL.revokeObjectURL(url);
 }
 const vPill = (s: string) =>
-  ["approved", "collected", "active", "stocking", "ready"].includes(s) ? "bg-[#DCFCE7] text-[#166534]"
+  ["approved", "collected", "active", "stocking", "ready", "paid"].includes(s) ? "bg-[#DCFCE7] text-[#166534]"
   : ["rejected", "urgent"].includes(s) ? "bg-[#FEE2E2] text-[#991B1B]"
   : ["pending", "new", "high"].includes(s) ? "bg-[#FEF3C7] text-[#92400E]"
   : ["scheduled", "contacted", "in_production", "drying", "planned"].includes(s) ? "bg-[#E0F2E9] text-[#0B3D2E]"
@@ -783,6 +785,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
   const [bulk, setBulk] = useState<Record<string, string>>({});
   const [newBatch, setNewBatch] = useState<Record<string, string>>({ code: "", batchDate: localToday(), status: "planned", note: "" });
   const [batchDrafts, setBatchDrafts] = useState<Record<string, Record<string, string>>>({});
+  const [adjustDraft, setAdjustDraft] = useState({ accountId: "", direction: "add", coins: "", reason: "" });
   const v = d.vendors;
   if (!v) return <>
     <H title="Vendors" blurb="Vendor portal accounts and submissions from the TeaRX Vendors site." />
@@ -1166,7 +1169,8 @@ function Vendors({ d, act, notify, retry, refreshing }: {
   const VIEWS: Array<{ id: VendorView; label: string; n?: number }> = [
     { id: "overview", label: "Overview" }, { id: "collections", label: "Collections", n: v.counts.collections },
     { id: "route", label: "Route board" }, { id: "agenda", label: "Agenda" },
-    { id: "accounts", label: "Accounts", n: v.counts.accounts }, { id: "signups", label: "Signups", n: v.counts.signups },
+    { id: "accounts", label: "Accounts", n: v.counts.accounts }, { id: "coins", label: "Coins" },
+    { id: "signups", label: "Signups", n: v.counts.signups },
     { id: "shops", label: "Shops", n: v.counts.retailers }, { id: "batches", label: "Batches", n: v.counts.batches ?? batches.length },
     { id: "activity", label: "Activity", n: v.counts.audit ?? audit.length },
   ];
@@ -1190,6 +1194,308 @@ function Vendors({ d, act, notify, retry, refreshing }: {
   const csvButton = (n: number, fn: () => void) => (
     <button className={ghost} disabled={!n} onClick={fn}><Download size={14} aria-hidden />&nbsp;CSV ({n})</button>
   );
+
+  /* ---- TeaRX Coins: pools, balances, redemptions, ledger ----
+   * Previews use src/lib/coins.ts; the SQL RPC recalculates everything
+   * at the moment of the write and is the only authority. */
+  const coinData = v.coins ?? {
+    available: false, startsAt: null, historicalDeliveredCount: 0, pendingOrders: [],
+    settlements: [], ledger: [], redemptions: [], vendors: [], weights: [],
+  };
+  const fmtCoins = (n: number) => `${new Intl.NumberFormat("en-IN").format(n)} coins`;
+  const coinInr = (n: number) => formatPayout(coinsToInr(n));
+  const fmtKg = (grams: number) =>
+    `${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 }).format(grams / 1000)} kg`;
+  const coinVendorOf = (id: string) => coinData.vendors.find((x) => x.id === id);
+  const coinName = (id: string) => {
+    const x = coinVendorOf(id);
+    return x ? `${x.stallName} (${x.fullName})` : "Vendor account";
+  };
+  const coinWeightOf = (id: string) => coinData.weights.find((w) => w.vendorAccountId === id)?.grams ?? 0;
+  const coinBalances = coinData.vendors.map((x) => ({
+    vendor: x, grams: coinWeightOf(x.id),
+    ...coinBalance(
+      coinData.ledger.filter((e) => e.vendorAccountId === x.id),
+      coinData.redemptions.filter((r) => r.vendorAccountId === x.id)),
+  })).filter((b) => b.vendor.approvalStatus === "approved" || b.ledgerCoins !== 0 || b.heldCoins !== 0 || b.grams > 0)
+    .sort((a, b) => b.availableCoins - a.availableCoins || b.grams - a.grams);
+  const coinLiability = coinData.ledger.reduce((s, e) => s + e.coins, 0);
+  const coinHeld = coinData.redemptions
+    .filter((r) => r.status === "pending" || r.status === "approved")
+    .reduce((s, r) => s + r.coins, 0);
+  const coinQueue = coinData.redemptions.filter((r) => r.status === "pending" || r.status === "approved");
+  const coinHistory = coinData.redemptions.filter((r) => r.status !== "pending" && r.status !== "approved");
+  const coinsActionCount = coinData.pendingOrders.length
+    + coinData.redemptions.filter((r) => r.status === "pending").length;
+  const coinStat = (label: string, value: string, sub: string) => (
+    <div key={label} className={vCard}>
+      <p className={vEyebrow}>{label}</p>
+      <p className="mt-1.5 text-2xl font-black tracking-tight">{value}</p>
+      <p className="mt-1 text-xs leading-relaxed text-[var(--a-muted)]">{sub}</p>
+    </div>
+  );
+  const distributePool = (orderId: string, pool: number, vendorCount: number) => {
+    if (confirm(`Distribute ${fmtCoins(pool)} (${coinInr(pool)}) for order ${orderId} among ${vendorCount} eligible vendor(s), by cumulative collected kg/g patti?\n\nThe server recalculates weights at this moment, an order can only ever be distributed once, and there is no undo — a mistake is fixed with a manual adjustment and its reason.`))
+      run(`coins:distribute:${orderId}`, { action: "coins:distribute", orderId }, "Coins distributed.");
+  };
+  const decideRedemption = (r: (typeof coinData.redemptions)[number], decision: "approve" | "reject" | "pay") => {
+    const ask = decision === "approve"
+      ? `Approve ${fmtCoins(r.coins)} (${coinInr(r.coins)}) for ${coinName(r.vendorAccountId)}? The coins stay held until you mark them paid.`
+      : decision === "reject"
+        ? `Reject this redemption from ${coinName(r.vendorAccountId)}? The held coins go straight back to their available balance.`
+        : `Mark ${fmtCoins(r.coins)} (${coinInr(r.coins)}) as paid to ${coinName(r.vendorAccountId)}?\n\nOnly do this once the money has actually been paid outside TeaRX — this saves the payout record and the ledger debit together, and sends no money itself.`;
+    if (confirm(ask)) run(`coins:redemption:${r.id}`,
+      { action: "coins:redemption", redemptionId: r.id, decision },
+      decision === "approve" ? "Redemption approved." : decision === "reject" ? "Redemption rejected." : "Redemption marked paid.");
+  };
+  const coinsView = () => {
+    if (!coinData.available || !coinData.startsAt) return (
+      <div className={`${vCard} text-center`}>
+        <Coins size={24} className="mx-auto text-[#176B52]" aria-hidden />
+        <h2 className="mt-2 font-black">TeaRX Coins is not running yet</h2>
+        <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-[var(--a-muted)]">
+          {coinData.available
+            ? "The coins tables exist, but there is no program start point, so no order can earn a pool yet."
+            : "The coins database could not be read — the migration may not be applied yet. Everything else in Vendors still works; retry once it is applied."}
+        </p>
+        <button className={`${gold} mt-4`} disabled={refreshing} onClick={retry}>{refreshing ? "Retrying…" : "Retry"}</button>
+      </div>
+    );
+    const startsAt = coinData.startsAt;
+    return <>
+      <section className={`${vCard} mb-4`} aria-label="TeaRX Coins rules">
+        <h2 className="flex flex-wrap items-center gap-2 font-black">
+          <Coins size={18} className="text-[#D9A441]" aria-hidden /> TeaRX Coins
+          <span className="text-xs font-semibold text-[var(--a-muted)]">
+            started {formatShortDate(startsAt)} {new Date(startsAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+          </span>
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-[var(--a-muted)]">
+          10% of each delivered order&rsquo;s total charged, shipping included, is <b className="text-[var(--a-text)]">one pool</b> divided
+          among supplying vendors — never 10% each. 1 coin = 10 paise, so 10 coins = ₹1 and vendors redeem in blocks of
+          {" "}{REDEMPTION_BLOCK_COINS} coins ({coinInr(REDEMPTION_BLOCK_COINS)}). Weight is cumulative collected patti in <b className="text-[var(--a-text)]">kg or g</b> on
+          collections linked to an approved portal account, up to the moment you distribute — bags, buckets and unlinked
+          public-form collections never count, because they have no honest weight or owner. A sub-coin remainder is not
+          credited to anyone, each order distributes once only, and
+          {" "}{coinData.historicalDeliveredCount} delivered order(s) from before the start point are excluded for good.
+        </p>
+      </section>
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {coinStat("Pools waiting", String(coinData.pendingOrders.length),
+          "Delivered, in-program orders not yet distributed")}
+        {coinStat("Outstanding coins", fmtCoins(coinLiability),
+          `${coinInr(coinLiability)} owed in total — available plus held, from the full ledger`)}
+        {coinStat("Held in redemptions", fmtCoins(coinHeld),
+          `${coinInr(coinHeld)} · ${coinQueue.length} active request(s)`)}
+        {coinStat("Eligible weight now", fmtKg(coinData.weights.reduce((s, w) => s + w.grams, 0)),
+          `${coinData.weights.length} approved vendor(s) with collected kg/g patti`)}
+      </div>
+
+      <h2 className="mb-3 font-black">Pending pools</h2>
+      <div className="mb-6 space-y-3">
+        {coinData.pendingOrders.map((o) => {
+          const pool = poolCoinsForOrderTotal(o.total);
+          const preview = allocateCoins(pool, coinData.weights);
+          const credited = preview.filter((a) => a.coins > 0);
+          return <article key={o.id} className={vCard}>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <p className="font-black">{o.id}</p>
+              <span className="text-xs text-[var(--a-muted)]">ordered {formatShortDate(o.createdAt)} · delivered · total charged {formatPayout(o.total)}</span>
+              <span className="ml-auto rounded-full bg-[#0B3D2E] px-3 py-1 text-xs font-black text-[#D9A441]">
+                pool {fmtCoins(pool)} · {coinInr(pool)}
+              </span>
+            </div>
+            {pool <= 0
+              ? <p className="mt-3 text-sm text-[var(--a-muted)]">This total is too small to make even one whole coin, so there is nothing to distribute.</p>
+              : !preview.length
+                ? <p className="mt-3 text-sm text-[var(--a-muted)]">
+                    Nobody is eligible yet. A vendor counts only once they are approved and a collection linked to their
+                    portal account is marked collected with an actual quantity in kg or g — the pool waits here until then.
+                  </p>
+                : <>
+                    <ul className="mt-3 divide-y divide-[var(--a-border)]">
+                      {[...preview].sort((a, b) => b.coins - a.coins || b.grams - a.grams).map((a) => (
+                        <li key={a.vendorAccountId} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
+                          <b>{coinName(a.vendorAccountId)}</b>
+                          <span className="text-xs text-[var(--a-muted)]">{fmtKg(a.grams)} collected · {a.sharePercent.toFixed(1)}% of the weight</span>
+                          <span className="ml-auto font-bold">{a.coins > 0 ? `${fmtCoins(a.coins)} · ${coinInr(a.coins)}` : "under one coin — no credit"}</span>
+                        </li>))}
+                    </ul>
+                    <p className="mt-2 text-xs text-[var(--a-muted)]">
+                      Preview from the weights loaded now; the server recalculates at distribution and the credited coins add up to the pool exactly.
+                    </p>
+                  </>}
+            <button className={`${gold} mt-3`} disabled={pool <= 0 || !preview.length || busy === `coins:distribute:${o.id}`}
+              onClick={() => distributePool(o.id, pool, credited.length)}>
+              {busy === `coins:distribute:${o.id}` ? "Distributing…" : "Distribute this pool"}
+            </button>
+          </article>;
+        })}
+        {!coinData.pendingOrders.length && (
+          <div className={`${vCard} text-center`}><Leaf size={22} className="mx-auto text-[#176B52]" aria-hidden />
+            <p className="mt-2 text-sm text-[var(--a-muted)]">No pools waiting — the next delivered in-program order will appear here.</p></div>
+        )}
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <h2 className="font-black">Redemption queue</h2>
+        <span className="text-xs text-[var(--a-muted)]">Approve first, pay outside TeaRX, then mark paid. One active request per vendor.</span>
+      </div>
+      <div className="mb-6 space-y-3">
+        {[...coinQueue, ...coinHistory].map((r) => (
+          <article key={r.id} className={vCard}>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <p className="font-semibold">{coinName(r.vendorAccountId)}</p>
+              <span className="text-sm font-black">{fmtCoins(r.coins)} · {coinInr(r.coins)}</span>
+              <span className="text-xs text-[var(--a-muted)]">
+                asked {formatShortDate(r.createdAt)}
+                {r.decidedAt ? ` · decided ${formatShortDate(r.decidedAt)}` : ""}
+                {r.paidAt ? ` · paid ${formatShortDate(r.paidAt)}` : ""}
+              </span>
+              <span className="ml-auto"><Pill s={r.status} /></span>
+            </div>
+            {(r.status === "pending" || r.status === "approved") && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {r.status === "pending" && (
+                  <button className={gold} disabled={busy === `coins:redemption:${r.id}`}
+                    onClick={() => decideRedemption(r, "approve")}>Approve</button>)}
+                {r.status === "approved" && (
+                  <button className={gold} disabled={busy === `coins:redemption:${r.id}`}
+                    onClick={() => decideRedemption(r, "pay")}>Mark paid ({coinInr(r.coins)})</button>)}
+                <button className={`${ghost} !text-[#DC2626]`} disabled={busy === `coins:redemption:${r.id}`}
+                  onClick={() => decideRedemption(r, "reject")}>Reject</button>
+              </div>
+            )}
+            {r.status === "paid" && (
+              <p className="mt-2 text-xs text-[var(--a-muted)]">Payout record and ledger debit saved together — this is a coin redemption, not a manual cash record.</p>
+            )}
+          </article>
+        ))}
+        {!coinData.redemptions.length && <p className="text-sm text-[var(--a-muted)]">No redemption requests yet.</p>}
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <h2 className="font-black">Balances</h2>
+        <span className="text-xs text-[var(--a-muted)]">Available = ledger minus held. Liability above is every coin still owed.</span>
+        <span className="ml-auto">{csvButton(coinBalances.length, () => downloadCsv("tearx-coin-balances.csv", [
+          ["Stall", "Name", "Approval", "Collected kg", "Ledger coins", "Held coins", "Available coins", "Available INR"],
+          ...coinBalances.map((b) => [b.vendor.stallName, b.vendor.fullName, b.vendor.approvalStatus,
+            b.grams / 1000, b.ledgerCoins, b.heldCoins, b.availableCoins, coinsToInr(b.availableCoins)]),
+        ]))}</span>
+      </div>
+      <div className={`${vCard} mb-6 overflow-x-auto`}>
+        {coinBalances.length ? (
+          <table className="w-full min-w-[560px] text-sm">
+            <thead><tr className="text-left text-[10px] font-black uppercase tracking-widest text-[var(--a-muted)]">
+              <th className="pb-2 pr-3">Vendor</th><th className="pb-2 pr-3">Weight</th>
+              <th className="pb-2 pr-3">Ledger</th><th className="pb-2 pr-3">Held</th><th className="pb-2">Available</th>
+            </tr></thead>
+            <tbody className="divide-y divide-[var(--a-border)]">
+              {coinBalances.map((b) => (
+                <tr key={b.vendor.id}>
+                  <td className="py-2.5 pr-3"><b>{b.vendor.stallName}</b>{" "}
+                    <span className="text-xs text-[var(--a-muted)]">{b.vendor.fullName}{b.vendor.approvalStatus !== "approved" ? ` · ${b.vendor.approvalStatus}` : ""}</span></td>
+                  <td className="py-2.5 pr-3">{b.grams ? fmtKg(b.grams) : "—"}</td>
+                  <td className="py-2.5 pr-3">{fmtCoins(b.ledgerCoins)}</td>
+                  <td className="py-2.5 pr-3">{b.heldCoins ? fmtCoins(b.heldCoins) : "—"}</td>
+                  <td className="py-2.5 font-black">{fmtCoins(b.availableCoins)} <span className="text-xs font-semibold text-[var(--a-muted)]">· {coinInr(b.availableCoins)}</span></td>
+                </tr>))}
+            </tbody>
+          </table>
+        ) : <p className="text-sm text-[var(--a-muted)]">No approved vendors or coin balances yet.</p>}
+      </div>
+
+      <form className={`${vCard} mb-6`} aria-label="Manual TeaRX Coins adjustment"
+        onSubmit={async (e) => { e.preventDefault();
+          const amount = Number(adjustDraft.coins);
+          if (!adjustDraft.accountId) { notify("Pick the vendor first."); return; }
+          if (!Number.isInteger(amount) || amount <= 0) { notify("Enter a whole number of coins above zero."); return; }
+          if (!adjustDraft.reason.trim()) { notify("A manual adjustment always needs a reason."); return; }
+          const signed = adjustDraft.direction === "remove" ? -amount : amount;
+          if (!confirm(`${signed > 0 ? "Add" : "Remove"} ${fmtCoins(amount)} (${coinInr(amount)}) ${signed > 0 ? "to" : "from"} ${coinName(adjustDraft.accountId)}?\n\nReason: ${adjustDraft.reason.trim()}\nThis is a permanent ledger entry — available coins can never go below zero.`)) return;
+          if (await run("coins:adjust", { action: "coins:adjust", accountId: adjustDraft.accountId, coins: signed, reason: adjustDraft.reason.trim() }, "Adjustment recorded."))
+            setAdjustDraft({ accountId: "", direction: "add", coins: "", reason: "" }); }}>
+        <h2 className="font-black">Manual adjustment</h2>
+        <p className="mt-1 text-xs leading-relaxed text-[var(--a-muted)]">
+          For corrections only — order coins should come from distributing pools. The reason is saved on the ledger row the vendor can see.
+        </p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className={vLabel}>Vendor
+            <select className={`${input} mt-1`} value={adjustDraft.accountId}
+              onChange={(e) => setAdjustDraft((m) => ({ ...m, accountId: e.target.value }))}>
+              <option value="">Pick a vendor…</option>
+              {coinData.vendors.map((x) => (
+                <option key={x.id} value={x.id}>{x.stallName} ({x.fullName}){x.approvalStatus !== "approved" ? ` — ${x.approvalStatus}` : ""}</option>))}
+            </select></label>
+          <label className={vLabel}>Direction
+            <select className={`${input} mt-1`} value={adjustDraft.direction}
+              onChange={(e) => setAdjustDraft((m) => ({ ...m, direction: e.target.value }))}>
+              <option value="add">Add coins</option><option value="remove">Remove coins</option>
+            </select></label>
+          <label className={vLabel}>Coins
+            <input className={`${input} mt-1`} inputMode="numeric" placeholder="e.g. 200" value={adjustDraft.coins}
+              onChange={(e) => setAdjustDraft((m) => ({ ...m, coins: e.target.value }))} /></label>
+          <label className={vLabel}>Reason (always)
+            <input className={`${input} mt-1`} maxLength={500} placeholder="Why is this correction needed?" value={adjustDraft.reason}
+              onChange={(e) => setAdjustDraft((m) => ({ ...m, reason: e.target.value }))} /></label>
+        </div>
+        <button type="submit" className={`${gold} mt-3`} disabled={busy === "coins:adjust"}>
+          {busy === "coins:adjust" ? "Recording…" : "Record adjustment"}
+        </button>
+      </form>
+
+      {coinData.settlements.length > 0 && <>
+        <h2 className="mb-3 font-black">Distributed orders</h2>
+        <div className={`${vCard} mb-6`}>
+          <ul className="divide-y divide-[var(--a-border)]">
+            {coinData.settlements.map((x) => (
+              <li key={x.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
+                <b>{x.orderId}</b>
+                <span className="text-xs text-[var(--a-muted)]">
+                  total {formatPayout(x.orderTotalPaise / 100)} · basis {fmtKg(x.basisTotalGrams)} · {formatShortDate(x.createdAt)}
+                </span>
+                <span className="ml-auto font-bold">{fmtCoins(x.poolCoins)} · {coinInr(x.poolCoins)}</span>
+              </li>))}
+          </ul>
+        </div>
+      </>}
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <h2 className="font-black">Ledger</h2>
+        <span className="text-xs text-[var(--a-muted)]">
+          Append-only{coinData.ledger.length > 100 ? ` · latest 100 of ${coinData.ledger.length} here, CSV has all` : ""}
+        </span>
+        <span className="ml-auto">{csvButton(coinData.ledger.length, () => downloadCsv("tearx-coin-ledger.csv", [
+          ["Date", "Vendor", "Type", "Coins", "INR", "Order", "Vendor kg", "Basis kg", "Reason", "By"],
+          ...coinData.ledger.map((e) => [e.createdAt, coinName(e.vendorAccountId), e.entryType, e.coins,
+            coinsToInr(e.coins), e.orderReference, e.vendorGrams === null ? null : e.vendorGrams / 1000,
+            e.basisTotalGrams === null ? null : e.basisTotalGrams / 1000, e.reason, e.createdBy]),
+        ]))}</span>
+      </div>
+      <div className={vCard}>
+        {coinData.ledger.length ? (
+          <ul className="divide-y divide-[var(--a-border)]">
+            {coinData.ledger.slice(0, 100).map((e) => (
+              <li key={e.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
+                <span className={`font-black ${e.coins > 0 ? "text-[#176B52]" : "text-[#DC2626]"}`}>
+                  {e.coins > 0 ? "+" : "−"}{fmtCoins(Math.abs(e.coins))}
+                </span>
+                <b>{coinName(e.vendorAccountId)}</b>
+                <span className="text-xs text-[var(--a-muted)]">
+                  {e.entryType === "order_credit"
+                    ? `order ${e.orderReference ?? ""}${e.vendorGrams !== null && e.basisTotalGrams !== null ? ` · ${fmtKg(e.vendorGrams)} of ${fmtKg(e.basisTotalGrams)}` : ""}`
+                    : e.entryType === "redemption_debit" ? "redemption paid"
+                    : `manual adjustment${e.reason ? ` · ${e.reason}` : ""}`}
+                  {" · "}{formatShortDate(e.createdAt)}
+                </span>
+                <span className="ml-auto text-xs font-semibold text-[var(--a-muted)]">{coinInr(Math.abs(e.coins))}</span>
+              </li>))}
+          </ul>
+        ) : <p className="text-sm text-[var(--a-muted)]">No coin entries yet — distribute a delivered order&rsquo;s pool and it lands here.</p>}
+      </div>
+    </>;
+  };
 
   return <div>
     <datalist id="tearx-admin-names">{adminNames.map((n) => <option key={n} value={n} />)}</datalist>
@@ -1227,6 +1533,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
         className={`min-h-11 shrink-0 cursor-pointer whitespace-nowrap rounded-xl px-3.5 text-xs font-bold transition motion-reduce:transition-none ${view === t.id ? "bg-[#0B3D2E] text-white shadow" : "text-[var(--a-muted)] hover:bg-[var(--a-soft)] hover:text-[var(--a-text)]"}`}>
         {t.label}{t.n !== undefined ? ` (${t.n})` : ""}
         {t.id === "accounts" && pendingAccounts > 0 && <span className="ml-1.5 rounded-full bg-[#D9A441] px-1.5 py-0.5 text-[10px] font-black text-[#0B3D2E]">{pendingAccounts}</span>}
+        {t.id === "coins" && coinsActionCount > 0 && <span className="ml-1.5 rounded-full bg-[#D9A441] px-1.5 py-0.5 text-[10px] font-black text-[#0B3D2E]">{coinsActionCount}</span>}
       </button>)}
     </nav>
     {truncated.length > 0 && <p className="mb-4 rounded-xl border border-[#A16207]/40 bg-[#FEF3C7]/40 px-4 py-2.5 text-xs">
@@ -1243,7 +1550,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
         {kpi("Collected this week", String(countQ("week")), `By collected date · ${formatDateOnly(week.start)} – ${formatDateOnly(week.end)}`, () => go("collections", "week"))}
         {kpi("New shops", String(v.retailers.filter((r) => r.status === "new").length), "Shop enquiries not yet contacted", () => go("shops"))}
         {kpi("Overdue follow-ups", String(overdueFollowUps), "Accounts, signups and shops past their date", () => go("agenda"), overdueFollowUps > 0)}
-        {kpi("Payouts recorded", formatPayout(payoutTotal), "Admin-entered records of money already paid only — no balance, no formula", () => go("accounts"))}
+        {kpi("Payouts recorded", formatPayout(payoutTotal), "Money already paid only — manual cash records and paid coin redemptions", () => go("accounts"))}
         {kpi("Actual collected", actual.length ? actual.map(([u, n]) => `${fmtQty(n)} ${u}`).join(" · ") : "—",
           "Recorded actuals by their own unit, never converted", () => go("collections", "collected"))}
         {kpi("Batches", String(batches.length), batches.length ? `${batches.filter((b) => b.status !== "closed").length} not closed` : "No production batches yet", () => go("batches"))}
@@ -1273,8 +1580,8 @@ function Vendors({ d, act, notify, retry, refreshing }: {
             {!cols.some((c) => quickTest.today(c) || quickTest.tomorrow(c)) && <p className="text-sm text-[var(--a-muted)]">Nothing planned for today or tomorrow yet.</p>}
           </div>
           <p className="mt-4 border-t border-[var(--a-border)] pt-3 text-xs leading-relaxed text-[var(--a-muted)]">
-            TeaRX&rsquo;s 10% is one total pool divided among supplying vendors — not 10% each, and not a guaranteed amount.
-            Payout entries only record money already paid.
+            TeaRX&rsquo;s 10% is one total pool divided among supplying vendors, not 10% each — per delivered order,
+            as TeaRX Coins, and not a guaranteed amount. Payout entries only record money already paid.
           </p>
         </section>
       </div>
@@ -1437,12 +1744,14 @@ function Vendors({ d, act, notify, retry, refreshing }: {
         ]))}</span>
       </div>
       <p className={`${vCard} mb-4 text-sm leading-relaxed text-[var(--a-muted)]`}>
-        Payouts are admin-entered records of money <b className="text-[var(--a-text)]">already paid</b> only — recording one does not send money,
-        and there is no balance or formula behind it. TeaRX&rsquo;s 10% is one total pool divided among supplying vendors, not 10% each.
+        Payouts here are manual records of cash <b className="text-[var(--a-text)]">already paid</b> — recording one does not send money,
+        and there is no balance or formula behind a manual record. TeaRX&rsquo;s 10% pool lives in the Coins view, where a paid redemption writes its own payout record.
       </p>
       <div className="space-y-3">{filteredAccounts.map(accountCard)}
         {!filteredAccounts.length && empty("No vendor portal accounts yet.")}</div>
     </>}
+
+    {view === "coins" && coinsView()}
 
     {view === "signups" && <>
       <div className="mb-4 flex flex-wrap items-center gap-2">

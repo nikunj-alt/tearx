@@ -8,7 +8,8 @@ import {
   parseCollectionRouteInput, parseProductionBatchInput, parseVendorAccountNoteInput,
   parseVendorEntityControlInput, parseVendorPayoutInput,
 } from "@/lib/validation";
-import type { VendorSubmissions } from "@/lib/types";
+import { eligibleCoinWeights, MAX_MANUAL_ADJUSTMENT_COINS } from "@/lib/coins";
+import type { TeaRXCoinsData, VendorSubmissions } from "@/lib/types";
 
 /**
  * TeaRX Vendors for the admin panel: public-form submissions, vendor
@@ -22,9 +23,11 @@ import type { VendorSubmissions } from "@/lib/types";
  * after adminGuard has verified a signed-in database admin, via the
  * existing server-only Supabase client. Writes are validated actions
  * only — no deletes, and a payout is only ever a record of money
- * already paid, never a balance or a formula. Every successful write
- * adds an audit row whose summary carries no phone numbers, emails or
- * note bodies.
+ * already paid. TeaRX Coins ride along here too: pending delivered-order
+ * pools (reference and total only, never the customer), the full ledger
+ * and redemption queue, with every write delegated to the SQL RPCs that
+ * own the maths and the audit row. Every successful write adds an audit
+ * row whose summary carries no phone numbers, emails or note bodies.
  */
 const LIMIT = 500;
 const AUDIT_LIMIT = 100;
@@ -81,6 +84,142 @@ const batchOut = (r: {
   note: r.note, createdAt: r.created_at, updatedAt: r.updated_at,
 });
 
+/* ---------------- TeaRX Coins ----------------
+ * Balances must never come from a truncated page, so coins rows are
+ * loaded in full, 500 at a time, unlike the capped lists above. If the
+ * coins tables cannot be read yet (migration not applied), Vendors
+ * keeps working and the Coins view says so plainly. */
+const emptyCoins = (available: boolean): TeaRXCoinsData => ({
+  available, startsAt: null, historicalDeliveredCount: 0, pendingOrders: [],
+  settlements: [], ledger: [], redemptions: [], vendors: [], weights: [],
+});
+
+async function fetchAllRows<T>(make: (from: number, to: number) => unknown): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += LIMIT) {
+    const { data, error } = (await make(from, from + LIMIT - 1)) as {
+      data: T[] | null; error: { message: string } | null;
+    };
+    if (error) throw new Error(error.message);
+    rows.push(...(data || []));
+    if (!data || data.length < LIMIT) return rows;
+  }
+}
+
+async function loadCoins(db: Db): Promise<TeaRXCoinsData> {
+  try {
+    const { data: program, error: programError } = await db
+      .from("tearx_coin_program").select("starts_at").eq("id", true).maybeSingle();
+    if (programError) throw new Error(programError.message);
+    if (!program) return emptyCoins(true); // tables exist, program not started
+    const startsAt = program.starts_at as string;
+    const [settlements, ledger, redemptions, vendors, collected, delivered, historical] =
+      await Promise.all([
+        fetchAllRows<Record<string, string | number>>((from, to) => db.from("tearx_coin_settlements")
+          .select("id, order_id, order_total_paise, pool_coins, basis_total_grams, distributed_by, created_at")
+          .order("created_at", { ascending: false }).order("id").range(from, to)),
+        fetchAllRows<Record<string, string | number | null>>((from, to) => db.from("tearx_coin_ledger")
+          .select("id, vendor_account_id, settlement_id, redemption_id, entry_type, coins, order_reference, vendor_grams, basis_total_grams, reason, created_by, created_at")
+          .order("created_at", { ascending: false }).order("id").range(from, to)),
+        fetchAllRows<Record<string, string | number | null>>((from, to) => db.from("tearx_coin_redemptions")
+          .select("id, vendor_account_id, coins, status, payout_id, created_at, decided_at, paid_at")
+          .order("created_at", { ascending: false }).order("id").range(from, to)),
+        fetchAllRows<Record<string, string>>((from, to) => db.from("tearx_vendor_accounts")
+          .select("id, full_name, stall_name, approval_status").order("id").range(from, to)),
+        fetchAllRows<Record<string, string | number | null>>((from, to) => db.from("tearx_collection_requests")
+          .select("id, vendor_account_id, status, actual_quantity, actual_unit")
+          .eq("status", "collected").order("id").range(from, to)),
+        // In-program delivered orders, oldest pool first. Reference,
+        // total and dates only — the customer jsonb is never selected.
+        fetchAllRows<Record<string, string | number>>((from, to) => db.from("ecobrew_orders")
+          .select("id, subtotal, status, created_at")
+          .eq("status", "delivered").gte("created_at", startsAt)
+          .order("created_at").order("id").range(from, to)),
+        db.from("ecobrew_orders").select("id", { count: "exact", head: true })
+          .eq("status", "delivered").lt("created_at", startsAt),
+      ]);
+    if (historical.error) throw new Error(historical.error.message);
+    const settled = new Set(settlements.map((r) => String(r.order_id)));
+    const coinVendors = vendors.map((r) => ({
+      id: r.id, fullName: r.full_name, stallName: r.stall_name,
+      approvalStatus: r.approval_status,
+    }));
+    const num = (v: string | number | null) => (v === null ? null : Number(v));
+    return {
+      available: true, startsAt,
+      historicalDeliveredCount: historical.count ?? 0,
+      pendingOrders: delivered.filter((r) => !settled.has(String(r.id))).map((r) => ({
+        id: String(r.id), total: Number(r.subtotal),
+        status: String(r.status), createdAt: String(r.created_at),
+      })),
+      settlements: settlements.map((r) => ({
+        id: String(r.id), orderId: String(r.order_id),
+        orderTotalPaise: Number(r.order_total_paise), poolCoins: Number(r.pool_coins),
+        basisTotalGrams: Number(r.basis_total_grams),
+        distributedBy: String(r.distributed_by), createdAt: String(r.created_at),
+      })),
+      ledger: ledger.map((r) => ({
+        id: String(r.id), vendorAccountId: String(r.vendor_account_id),
+        settlementId: r.settlement_id ? String(r.settlement_id) : null,
+        redemptionId: r.redemption_id ? String(r.redemption_id) : null,
+        entryType: String(r.entry_type), coins: Number(r.coins),
+        orderReference: r.order_reference ? String(r.order_reference) : null,
+        vendorGrams: num(r.vendor_grams), basisTotalGrams: num(r.basis_total_grams),
+        reason: r.reason ? String(r.reason) : null,
+        createdBy: r.created_by ? String(r.created_by) : null,
+        createdAt: String(r.created_at),
+      })),
+      redemptions: redemptions.map((r) => ({
+        id: String(r.id), vendorAccountId: String(r.vendor_account_id),
+        coins: Number(r.coins), status: String(r.status),
+        payoutId: r.payout_id ? String(r.payout_id) : null,
+        createdAt: String(r.created_at),
+        decidedAt: r.decided_at ? String(r.decided_at) : null,
+        paidAt: r.paid_at ? String(r.paid_at) : null,
+      })),
+      vendors: coinVendors,
+      weights: eligibleCoinWeights(coinVendors, collected.map((r) => ({
+        vendorAccountId: r.vendor_account_id ? String(r.vendor_account_id) : null,
+        status: String(r.status),
+        actualQuantity: num(r.actual_quantity),
+        actualUnit: r.actual_unit ? String(r.actual_unit) : null,
+      }))),
+    };
+  } catch (e) {
+    console.error("coins load error:", e instanceof Error ? e.message : e);
+    return emptyCoins(false);
+  }
+}
+
+/** Stable codes the coins RPCs raise, as honest admin-facing sentences.
+ *  Anything else is logged server-side and never echoed to the browser. */
+const COINS_RPC_ERRORS: Record<string, { error: string; status: number }> = {
+  program_not_started: { error: "TeaRX Coins has not started yet — there is no program start point.", status: 409 },
+  order_not_found: { error: "Order not found.", status: 404 },
+  before_program: { error: "This order was created before TeaRX Coins started, so it never earns a pool.", status: 409 },
+  not_delivered: { error: "Only a delivered order's pool can be distributed.", status: 409 },
+  already_distributed: { error: "This order's coins were already distributed — a pool is only ever paid out once.", status: 409 },
+  pool_too_small: { error: "This order's total is too small to make even one whole coin.", status: 409 },
+  no_eligible_vendors: { error: "No approved vendor has collected kg/g patti linked to their account yet, so there is nobody to divide this pool among.", status: 409 },
+  vendor_not_found: { error: "Vendor account not found.", status: 404 },
+  invalid_adjustment: { error: "Adjustment must be a whole number of coins, not zero, within the allowed bound.", status: 400 },
+  reason_required: { error: "A manual adjustment always needs a reason.", status: 400 },
+  invalid_reason: { error: "Reason must be 500 characters or fewer.", status: 400 },
+  insufficient: { error: "That would take the vendor's available coins below zero.", status: 409 },
+  redemption_not_found: { error: "Redemption request not found.", status: 404 },
+  invalid_action: { error: "Unknown redemption decision.", status: 400 },
+  invalid_transition: { error: "That redemption has already moved on — refresh and check its current status. A request must be approved before it can be marked paid.", status: 409 },
+};
+function coinsRpcFailure(error: { message?: string; code?: string }, fallback: string) {
+  const known = COINS_RPC_ERRORS[(error.message || "").trim()];
+  if (known) return bad(known.error, known.status);
+  if (error.code === "23505") {
+    return bad("That was already recorded — refresh to see the current state.", 409);
+  }
+  console.error("coins rpc error:", error.message);
+  return bad(fallback, 500);
+}
+
 export async function GET() {
   const guard = await adminGuard();
   if (guard) return guard;
@@ -127,6 +266,7 @@ export async function GET() {
     if (sideFailed?.error) {
       return NextResponse.json({ ok: false, error: sideFailed.error.message }, { status: 500, ...noStore });
     }
+    const coins = await loadCoins(db);
     const metaByKey = new Map((meta.data || []).map((r) => [`${r.entity_type}:${r.entity_id}`, r]));
     const routingById = new Map((routing.data || []).map((r) => [r.collection_id, r]));
     const metaOut = (type: string, id: string) => {
@@ -179,6 +319,7 @@ export async function GET() {
         entityType: r.entity_type, entityId: r.entity_id ?? null,
         summary: r.summary, createdAt: r.created_at,
       })),
+      coins,
       counts: {
         signups: signups.count ?? signups.data?.length ?? 0,
         collections: collections.count ?? collections.data?.length ?? 0,
@@ -210,6 +351,12 @@ export async function GET() {
  *    assignee?, routeLabel?, priority? } — only the keys provided change.
  *  { action: "batch:create", code, batchDate, status, note }
  *  { action: "batch:update", batchId, code, batchDate, status, note }
+ *  { action: "coins:distribute", orderId } — one delivered order's pool,
+ *    split by collected weight inside the SQL RPC; never twice.
+ *  { action: "coins:adjust", accountId, coins, reason } — signed whole
+ *    coins, reason always, available balance can never go below zero.
+ *  { action: "coins:redemption", redemptionId, decision: approve|reject|pay }
+ *    — pay records the payout and the ledger debit together, in SQL.
  * Multi-table writes are sequential, not one database transaction; a
  * second-step failure says plainly which part already saved.
  */
@@ -450,6 +597,44 @@ export async function POST(req: Request) {
         await audit(db, adminUserId, body.action, "batch", data[0].id,
           `Production batch ${data[0].code} ${creating ? "created" : "updated"}; status ${data[0].status}.`);
         return NextResponse.json({ ok: true, batch: batchOut(data[0]) }, noStore);
+      }
+      case "coins:distribute": {
+        const orderId = typeof body.orderId === "string" ? body.orderId.trim() : "";
+        if (!orderId || orderId.length > 200) return bad("Invalid order.");
+        const { data, error } = await db.rpc("tearx_coins_distribute_order", {
+          p_order_id: orderId, p_admin: adminUserId,
+        });
+        if (error) return coinsRpcFailure(error, "Could not distribute this order's coins.");
+        return NextResponse.json({ ok: true, coins: data }, noStore);
+      }
+      case "coins:adjust": {
+        const accountId = uuid(body.accountId);
+        if (!accountId) return bad("Invalid vendor account.");
+        const coins = body.coins;
+        if (typeof coins !== "number" || !Number.isInteger(coins) || coins === 0
+          || Math.abs(coins) > MAX_MANUAL_ADJUSTMENT_COINS) {
+          return bad(`Adjustment must be a whole number of coins, not zero, and at most ${MAX_MANUAL_ADJUSTMENT_COINS.toLocaleString("en-IN")} either way.`);
+        }
+        const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+        if (!reason) return bad("A manual adjustment always needs a reason.");
+        if (reason.length > 500) return bad("Reason must be 500 characters or fewer.");
+        const { data, error } = await db.rpc("tearx_coins_adjust", {
+          p_vendor: accountId, p_coins: coins, p_reason: reason, p_admin: adminUserId,
+        });
+        if (error) return coinsRpcFailure(error, "Could not record the adjustment.");
+        return NextResponse.json({ ok: true, coins: data }, noStore);
+      }
+      case "coins:redemption": {
+        const redemptionId = uuid(body.redemptionId);
+        if (!redemptionId) return bad("Invalid redemption request.");
+        if (body.decision !== "approve" && body.decision !== "reject" && body.decision !== "pay") {
+          return bad("Decision must be approve, reject or pay.");
+        }
+        const { data, error } = await db.rpc("tearx_coins_decide_redemption", {
+          p_id: redemptionId, p_action: body.decision, p_admin: adminUserId,
+        });
+        if (error) return coinsRpcFailure(error, "Could not update the redemption request.");
+        return NextResponse.json({ ok: true, coins: data }, noStore);
       }
       default:
         return bad("Unknown action.");
