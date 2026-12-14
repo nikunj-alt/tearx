@@ -1,4 +1,4 @@
-import type { CartItem, Category, CustomerDetails, OrderStatus } from "./types";
+import type { CartItem, Category, CollectionStatus, CustomerDetails, OrderStatus, VendorApprovalStatus } from "./types";
 import { MAX_STOCK_COUNT } from "./store-rules.ts";
 
 /** Pure validation helpers shared by API routes, the client, and tests. */
@@ -304,4 +304,67 @@ export function statusAfterDeliveryDate(
     return "in_transit";
   }
   return current;
+}
+
+export const VENDOR_APPROVAL_STATUSES: readonly VendorApprovalStatus[] = [
+  "pending",
+  "approved",
+  "rejected",
+];
+export const COLLECTION_STATUSES: readonly CollectionStatus[] = [
+  "new",
+  "scheduled",
+  "collected",
+  "closed",
+];
+export const isVendorApprovalStatus = (v: unknown): v is VendorApprovalStatus =>
+  VENDOR_APPROVAL_STATUSES.includes(v as VendorApprovalStatus);
+export const isCollectionStatus = (v: unknown): v is CollectionStatus =>
+  COLLECTION_STATUSES.includes(v as CollectionStatus);
+
+/** Anti-typo ceiling for one admin-entered vendor payout record (INR). */
+export const MAX_VENDOR_PAYOUT_INR = 1_000_000;
+export const MAX_PAYOUT_PERIOD_LENGTH = 80;
+export const MAX_PAYOUT_NOTE_LENGTH = 500;
+
+/**
+ * Validate an admin payout entry: a real, already-paid amount (positive,
+ * at most two decimals, capped), an exact YYYY-MM-DD calendar date, and
+ * optional bounded period/note text (blank means null). This records a
+ * payment only — it never derives an amount from sales or any formula.
+ */
+export function parseVendorPayoutInput(body: Record<string, unknown>):
+  | { value: { amount: number; payoutDate: string; period: string | null; note: string | null } }
+  | { error: string } {
+  const raw = typeof body.amount === "string" ? body.amount.trim() : body.amount;
+  const amount = typeof raw === "string" && /^\d+(\.\d{1,2})?$/.test(raw) ? Number(raw) : raw;
+  if (
+    typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0 ||
+    amount > MAX_VENDOR_PAYOUT_INR || Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6
+  ) {
+    return { error: `Amount must be more than ₹0 and at most ₹${MAX_VENDOR_PAYOUT_INR.toLocaleString("en-IN")}, with at most two decimals.` };
+  }
+  const date = typeof body.payoutDate === "string" ? body.payoutDate.trim() : "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return { error: "Payout date must be a valid date (YYYY-MM-DD)." };
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    year < 2000 || year > 2100 || parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day
+  ) {
+    return { error: "Payout date must be a valid date (YYYY-MM-DD)." };
+  }
+  const text = (v: unknown, max: number, label: string): { value: string | null } | { error: string } => {
+    if (v === null || v === undefined) return { value: null as string | null };
+    if (typeof v !== "string") return { error: `${label} must be text.` };
+    const trimmed = v.trim();
+    if (trimmed.length > max) return { error: `${label} must be ${max} characters or fewer.` };
+    return { value: trimmed || null };
+  };
+  const period = text(body.period, MAX_PAYOUT_PERIOD_LENGTH, "Period");
+  if ("error" in period) return period;
+  const note = text(body.note, MAX_PAYOUT_NOTE_LENGTH, "Note");
+  if ("error" in note) return note;
+  return { value: { amount: Math.round(amount * 100) / 100, payoutDate: date, period: period.value, note: note.value } };
 }

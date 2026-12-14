@@ -19,6 +19,10 @@ import {
   sanitizeOrderItems,
   sanitizeOrderStatus,
   statusAfterDeliveryDate,
+  isCollectionStatus,
+  isVendorApprovalStatus,
+  parseVendorPayoutInput,
+  MAX_VENDOR_PAYOUT_INR,
 } from "../src/lib/validation.ts";
 import {
   CONTENT_DEFAULTS,
@@ -283,20 +287,71 @@ test("admin role is not Google-only, safeguards stay", () => {
   assert.ok(panel.includes("Cannot demote the last admin."));
 });
 
-test("vendor submissions are admin-only, footer links the vendors site", () => {
+test("vendor portal admin is guarded, footer links the vendors site and portal", () => {
   const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
   const route = read("../src/app/api/admin/vendors/route.ts");
   const page = read("../src/app/admin/page.tsx");
   const footer = read("../src/components/layout/Footer.tsx");
-  // Guard runs before any database access; read-only, no write handler.
-  assert.ok(route.indexOf("adminGuard()") < route.indexOf("getSupabaseServer()"));
-  for (const t of ["tearx_vendor_signups", "tearx_collection_requests", "tearx_retailer_enquiries"])
+  // Guard runs first in both handlers — before body parsing and any
+  // database access. No delete/update-verb handlers at all.
+  const get = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
+  const post = route.slice(route.indexOf("export async function POST"));
+  assert.ok(get.indexOf("adminGuard()") < get.indexOf("getSupabaseServer()"));
+  assert.ok(post.indexOf("adminGuard()") < post.indexOf("req.json()"));
+  assert.ok(post.indexOf("adminGuard()") < post.indexOf("getSupabaseServer()"));
+  assert.ok(!/export async function (PUT|PATCH|DELETE)/.test(route));
+  assert.ok(!route.includes(".delete("));
+  for (const t of ["tearx_vendor_signups", "tearx_collection_requests", "tearx_retailer_enquiries",
+    "tearx_vendor_accounts", "tearx_vendor_payouts"])
     assert.ok(route.includes(t));
-  assert.ok(!/export async function (POST|PUT|PATCH|DELETE)/.test(route));
+  assert.ok(route.includes("vendor_account_id") && route.includes("vendorAccountId"));
   assert.ok(route.includes('"Cache-Control": "no-store"'));
+  // Allowlisted writes, zero-row detection, approved-only payouts.
+  for (const a of ['"account:approval"', '"collection:status"', '"payout:create"'])
+    assert.ok(route.includes(a));
+  assert.ok(route.includes("isVendorApprovalStatus") && route.includes("isCollectionStatus"));
+  assert.ok(route.includes("parseVendorPayoutInput") && route.includes("UUID_RE"));
+  assert.ok(route.includes("!data?.length"));
+  assert.ok(route.includes('account.approval_status !== "approved"'));
   // The browser only calls the guarded route — no keys or tables client-side.
   assert.ok(page.includes('"/api/admin/vendors"'));
-  assert.ok(!page.includes("tearx_vendor_signups") && !page.includes("SERVICE_ROLE"));
+  assert.ok(!page.includes("tearx_vendor_signups") && !page.includes("tearx_vendor_accounts"));
+  assert.ok(!page.includes("SERVICE_ROLE"));
+  // Honest payout copy: a record only, one total 10% pool, no guarantee.
+  assert.ok(page.includes("one total pool divided among supplying vendors, not 10% each"));
+  assert.ok(page.includes("no balance or formula"));
+  assert.ok(page.includes("not a guaranteed amount"));
+  for (const label of ["Requested", "Confirmed", "Collected", "Closed"]) assert.ok(page.includes(label));
+  // Footer: vendors site plus a clearly separate vendor portal login.
   assert.ok(footer.includes('href="https://tearx-vendors.vercel.app"'));
   assert.ok(footer.includes("For chai vendors"));
+  assert.ok(footer.includes('href="https://tearx-vendors.vercel.app/portal"'));
+  assert.ok(footer.includes("Vendor portal login"));
+});
+
+test("vendor status allowlists and payout input validation", () => {
+  for (const s of ["pending", "approved", "rejected"]) assert.equal(isVendorApprovalStatus(s), true);
+  for (const s of ["new", "admin", "", null, 1]) assert.equal(isVendorApprovalStatus(s), false);
+  for (const s of ["new", "scheduled", "collected", "closed"]) assert.equal(isCollectionStatus(s), true);
+  for (const s of ["Requested", "approved", "", undefined]) assert.equal(isCollectionStatus(s), false);
+
+  assert.deepEqual(
+    parseVendorPayoutInput({ amount: "250.50", payoutDate: "2026-12-14", period: " Dec 2026 ", note: "" }),
+    { value: { amount: 250.5, payoutDate: "2026-12-14", period: "Dec 2026", note: null } });
+  assert.ok("value" in parseVendorPayoutInput({ amount: 1.1, payoutDate: "2026-12-14" }));
+  assert.ok("value" in parseVendorPayoutInput({ amount: MAX_VENDOR_PAYOUT_INR, payoutDate: "2024-02-29" }));
+  const bad = (body: Record<string, unknown>) => assert.ok("error" in parseVendorPayoutInput(body), JSON.stringify(body));
+  bad({ amount: 0, payoutDate: "2026-12-14" });
+  bad({ amount: -5, payoutDate: "2026-12-14" });
+  bad({ amount: MAX_VENDOR_PAYOUT_INR + 1, payoutDate: "2026-12-14" });
+  bad({ amount: 1.234, payoutDate: "2026-12-14" });
+  bad({ amount: "12x", payoutDate: "2026-12-14" });
+  bad({ amount: Number.NaN, payoutDate: "2026-12-14" });
+  bad({ amount: 100, payoutDate: "2026-02-30" });
+  bad({ amount: 100, payoutDate: "2026-2-3" });
+  bad({ amount: 100, payoutDate: "14/12/2026" });
+  bad({ amount: 100 });
+  bad({ amount: 100, payoutDate: "2026-12-14", period: "x".repeat(81) });
+  bad({ amount: 100, payoutDate: "2026-12-14", note: "x".repeat(501) });
+  bad({ amount: 100, payoutDate: "2026-12-14", note: 5 });
 });

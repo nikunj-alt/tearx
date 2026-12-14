@@ -68,6 +68,11 @@ export default function Footer() {
                   For chai vendors &amp; shops
                 </a>
               </li>
+              <li>
+                <a href="https://tearx-vendors.vercel.app/portal" className="text-stone hover:text-white transition-colors">
+                  Vendor portal login
+                </a>
+              </li>
             </ul>
           </div>
 

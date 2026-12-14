@@ -40,6 +40,8 @@ interface MockDbStore {
   vendorSignups: Map<string, MockRow>;
   collectionRequests: Map<string, MockRow>;
   retailerEnquiries: Map<string, MockRow>;
+  vendorAccounts: Map<string, MockRow>;
+  vendorPayouts: Map<string, MockRow>;
   storage: Map<string, string>;
 }
 
@@ -76,6 +78,8 @@ function getMockDb(): MockDbStore {
       vendorSignups: new Map<string, MockRow>(),
       collectionRequests: new Map<string, MockRow>(),
       retailerEnquiries: new Map<string, MockRow>(),
+      vendorAccounts: new Map<string, MockRow>(),
+      vendorPayouts: new Map<string, MockRow>(),
       storage: new Map<string, string>(),
     };
   }
@@ -85,6 +89,8 @@ function getMockDb(): MockDbStore {
   globalStore.__tearx_mock_db.vendorSignups ??= new Map<string, MockRow>();
   globalStore.__tearx_mock_db.collectionRequests ??= new Map<string, MockRow>();
   globalStore.__tearx_mock_db.retailerEnquiries ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.vendorAccounts ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.vendorPayouts ??= new Map<string, MockRow>();
   return globalStore.__tearx_mock_db;
 }
 
@@ -101,6 +107,8 @@ function mockTable(table: string): { rows: Map<string, MockRow>; pk: string } | 
     tearx_vendor_signups: { rows: db.vendorSignups, pk: "id" },
     tearx_collection_requests: { rows: db.collectionRequests, pk: "id" },
     tearx_retailer_enquiries: { rows: db.retailerEnquiries, pk: "id" },
+    tearx_vendor_accounts: { rows: db.vendorAccounts, pk: "id" },
+    tearx_vendor_payouts: { rows: db.vendorPayouts, pk: "id" },
   };
   return (tables[table] as { rows: Map<string, MockRow>; pk: string } | undefined) ?? null;
 }
@@ -273,7 +281,7 @@ class MockSupabaseServerClient {
 
     const withDefaults = (row: MockRow): MockRow => {
       const out = { ...row };
-      if ((table === "ecobrew_contacts" || table === "ecobrew_reviews") && !out.id) {
+      if ((table === "ecobrew_contacts" || table === "ecobrew_reviews" || table === "tearx_vendor_payouts") && !out.id) {
         out.id = randomUUID();
       }
       if (table === "ecobrew_orders" && !out.id) out.id = `ECB-${Date.now()}`;

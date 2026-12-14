@@ -18,7 +18,7 @@ import { categoryLabels } from "@/lib/data/products";
 import { CONTENT_EDITOR_GROUPS, CONTENT_FIELDS, type SiteContent } from "@/lib/site-content";
 import { MAX_FREE_SHIPPING_THRESHOLD_INR, MAX_LOW_STOCK_THRESHOLD, MAX_SHIPPING_FEE_INR, MAX_STOCK_COUNT, storeRulesFromContent } from "@/lib/store-rules";
 import { formatINR, formatShortDate, ORDER_STATUS_LABELS } from "@/lib/utils";
-import type { Category, ContactMessage, Order, OrderStatus, Product, VendorSubmissions } from "@/lib/types";
+import type { Category, CollectionStatus, ContactMessage, Order, OrderStatus, Product, VendorApprovalStatus, VendorSubmissions } from "@/lib/types";
 
 type Tab = "overview" | "orders" | "products" | "users" | "reviews" | "contacts" | "vendors" | "content" | "settings";
 interface AdminUser { userId: string; name: string; email: string; phone: string; city: string; state: string; pincode: string; role: string; googleLinked: boolean; createdAt: string }
@@ -179,7 +179,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   }, [reload]);
   const pending = d.orders.filter((o) => o.status === "pending").length;
   const unread = d.contacts.filter((c) => !c.reply).length;
-  const newVendors = d.vendors ? [...d.vendors.signups, ...d.vendors.collections, ...d.vendors.retailers].filter((x) => x.status === "new").length : 0;
+  const newVendors = d.vendors ? [...d.vendors.signups, ...d.vendors.collections, ...d.vendors.retailers].filter((x) => x.status === "new").length
+    + (d.vendors.accounts ?? []).filter((a) => a.approvalStatus === "pending").length : 0;
 
   return (
     <Shell><div className="flex min-h-screen flex-col lg:flex-row">
@@ -250,7 +251,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           {tab === "users" && <Users d={d} act={act} />}
           {tab === "reviews" && <Reviews d={d} act={act} />}
           {tab === "contacts" && <Contacts d={d} act={act} />}
-          {tab === "vendors" && <Vendors d={d} retry={reload} refreshing={refreshing} />}
+          {tab === "vendors" && <Vendors d={d} act={act} notify={setMsg} retry={reload} refreshing={refreshing} />}
           {tab === "content" && (d.content
             ? <ContentEditor content={d.content} act={act} groups={[...CONTENT_EDITOR_GROUPS]} title="Site content" blurb="Edit the live site's words — every public page, legal text and SEO titles. Pick a section or search. Blank-safe: anything unset falls back to the shipped text." />
             : <ContentUnavailable title="Site content" retry={reload} refreshing={refreshing} />)}
@@ -670,46 +671,172 @@ function Contacts({ d, act }: { d: Data; act: Act }) {
   </>;
 }
 
-type VendorKind = "signups" | "collections" | "retailers";
+type VendorKind = "accounts" | "signups" | "collections" | "retailers";
 const VENDOR_KINDS: Array<{ id: VendorKind; label: string; empty: string }> = [
+  { id: "accounts", label: "Portal accounts", empty: "No vendor portal accounts yet." },
   { id: "signups", label: "Vendor signups", empty: "No chai vendors have joined yet." },
   { id: "collections", label: "Collection requests", empty: "No collection requests yet." },
   { id: "retailers", label: "Shops & cafes", empty: "No shops or cafes have enquired yet." },
 ];
+const COLLECTION_LABELS: Record<CollectionStatus, string> = {
+  new: "Requested", scheduled: "Confirmed", collected: "Collected", closed: "Closed",
+};
+const collectionLabel = (s: string) =>
+  COLLECTION_LABELS[s as CollectionStatus] ?? (s ? s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Unknown");
+/** Payout amounts keep their paise (formatINR rounds to whole rupees). */
+const formatPayout = (n: number) =>
+  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(n);
+/** YYYY-MM-DD as a calendar date, never shifted by the viewer's timezone. */
+const formatDateOnly = (iso: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+    .toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—";
+};
+const localToday = () => {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+};
 
-/** Read-only submissions from tearx-vendors.vercel.app. Private details
- *  arrive only through the admin-guarded /api/admin/vendors route. */
-function Vendors({ d, retry, refreshing }: { d: Data; retry: () => void; refreshing: boolean }) {
-  const [kind, setKind] = useState<VendorKind>("signups");
+/** Portal accounts, submissions and payout records from
+ *  tearx-vendors.vercel.app. Private details and every write go only
+ *  through the admin-guarded /api/admin/vendors route. */
+function Vendors({ d, act, notify, retry, refreshing }: {
+  d: Data; act: Act; notify: (m: string) => void; retry: () => void; refreshing: boolean;
+}) {
+  const [kind, setKind] = useState<VendorKind>("accounts");
   const [q, setQ] = useState("");
+  const [busy, setBusy] = useState("");
+  const [drafts, setDrafts] = useState<Record<string, { amount: string; payoutDate: string; period: string; note: string }>>({});
   const v = d.vendors;
   if (!v) return <>
-    <H title="Vendors" blurb="Submissions from the TeaRX Vendors site." />
+    <H title="Vendors" blurb="Vendor portal accounts and submissions from the TeaRX Vendors site." />
     <div className={card}>
-      <p className="text-sm text-[var(--a-muted)]">Vendor submissions could not be loaded, so this is not an empty list — retry, and if it keeps failing sign out and sign in again.</p>
+      <p className="text-sm text-[var(--a-muted)]">Vendor data could not be loaded, so this is not an empty list — retry, and if it keeps failing sign out and sign in again.</p>
       <button className={`${gold} mt-4`} disabled={refreshing} onClick={retry}>{refreshing ? "Retrying…" : "Retry"}</button>
     </div></>;
-  const rows = v[kind].map((x) => {
-    if (kind === "signups") { const r = x as VendorSubmissions["signups"][number]; return { ...r, title: r.stallName, details: [["Vendor", r.fullName], ["Area", [r.area, r.city].filter(Boolean).join(", ")], ["Used patti", r.dailyQuantity], ["Collection time", r.collectionTime]] as Array<[string, string | null]>, note: null as string | null, email: null as string | null }; }
+  const accounts = v.accounts ?? [];
+  const payouts = v.payouts ?? [];
+  const pendingAccounts = accounts.filter((a) => a.approvalStatus === "pending").length;
+  const matches = (x: unknown) => JSON.stringify(x).toLowerCase().includes(q.trim().toLowerCase());
+  const accountRows = accounts.filter(matches);
+  const rows = kind === "accounts" ? [] : v[kind].map((x) => {
+    if (kind === "signups") { const r = x as VendorSubmissions["signups"][number]; return { ...r, vendorAccountId: null as string | null, title: r.stallName, details: [["Vendor", r.fullName], ["Area", [r.area, r.city].filter(Boolean).join(", ")], ["Used patti", r.dailyQuantity], ["Collection time", r.collectionTime]] as Array<[string, string | null]>, note: null as string | null, email: null as string | null }; }
     if (kind === "collections") { const r = x as VendorSubmissions["collections"][number]; return { ...r, title: r.fullName, details: [["Area", r.area], ["Ready", r.readyQuantity], ["Preferred date", r.preferredDate ? formatShortDate(r.preferredDate) : null], ["Preferred time", r.preferredTime]] as Array<[string, string | null]>, note: r.notes, email: null as string | null }; }
-    const r = x as VendorSubmissions["retailers"][number]; return { ...r, title: r.businessName, details: [["Contact", r.fullName], ["Type", r.businessType], ["Area", r.area]] as Array<[string, string | null]>, note: r.interest, email: r.email };
-  }).filter((r) => JSON.stringify(r).toLowerCase().includes(q.trim().toLowerCase()));
-  const total = v.counts[kind];
+    const r = x as VendorSubmissions["retailers"][number]; return { ...r, vendorAccountId: null as string | null, title: r.businessName, details: [["Contact", r.fullName], ["Type", r.businessType], ["Area", r.area]] as Array<[string, string | null]>, note: r.interest, email: r.email };
+  }).filter(matches);
+  const total = v.counts[kind] ?? 0;
+  const shownCount = kind === "accounts" ? accounts.length : v[kind].length;
+  const run = async (key: string, body: unknown, done: string) => {
+    setBusy(key);
+    try { return await act(() => post("/api/admin/vendors", body), done); }
+    finally { setBusy(""); }
+  };
+  const setApproval = (a: (typeof accounts)[number], status: VendorApprovalStatus) => {
+    const ask = status === "approved"
+      ? `Approve ${a.stallName} (${a.fullName}) for the vendor portal?`
+      : status === "rejected"
+        ? `Reject ${a.stallName} (${a.fullName})? Their portal account will be marked rejected.`
+        : `Set ${a.stallName} (${a.fullName}) back to pending?`;
+    if (confirm(ask)) run(`approval:${a.id}`, { action: "account:approval", accountId: a.id, status },
+      status === "approved" ? "Vendor approved." : status === "rejected" ? "Vendor rejected." : "Vendor set back to pending.");
+  };
+  const draftOf = (id: string) => drafts[id] ?? { amount: "", payoutDate: localToday(), period: "", note: "" };
+  const submitPayout = async (a: (typeof accounts)[number]) => {
+    const draft = draftOf(a.id);
+    const amount = draft.amount.trim();
+    if (!/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
+      notify("Enter the amount already paid — more than ₹0, at most two decimals."); return;
+    }
+    if (!draft.payoutDate) { notify("Enter the date the payout was made."); return; }
+    if (!confirm(`Record ${formatPayout(Number(amount))} as already paid to ${a.stallName} (${a.fullName}) on ${formatDateOnly(draft.payoutDate)}? This only saves a record — it does not send any money — and there is no edit or delete here.`)) return;
+    if (await run(`payout:${a.id}`, {
+      action: "payout:create", accountId: a.id, amount, payoutDate: draft.payoutDate,
+      period: draft.period.trim() || null, note: draft.note.trim() || null,
+    }, "Payout record saved."))
+      setDrafts((m) => { const next = { ...m }; delete next[a.id]; return next; });
+  };
+  const pill = (s: string) => s === "approved" ? "bg-[#DCFCE7] text-[#166534]"
+    : s === "rejected" ? "bg-[#FEE2E2] text-[#991B1B]"
+    : s === "pending" || s === "new" ? "bg-[#FEF3C7] text-[#92400E]" : "bg-[var(--a-soft)] text-[var(--a-muted)]";
   return <>
-    <H title="Vendors" blurb="Chai vendor signups, collection requests and shop enquiries from tearx-vendors.vercel.app, newest first. Read-only — call or email them directly; phone numbers are never public." />
-    <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Submission type">
+    <H title="Vendors" blurb="Vendor portal accounts, chai vendor signups, collection requests and shop enquiries from tearx-vendors.vercel.app, newest first. Phone numbers are never public." />
+    <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Vendor section">
       {VENDOR_KINDS.map((k) => <button key={k.id} aria-pressed={kind === k.id} onClick={() => { setKind(k.id); setQ(""); }}
-        className={kind === k.id ? selectedChip : ghost}>{k.label} ({v.counts[k.id]})</button>)}
+        className={kind === k.id ? selectedChip : ghost}>{k.label} ({v.counts[k.id] ?? 0})
+        {k.id === "accounts" && pendingAccounts > 0 && <span className="ml-2 rounded-full bg-[#A16207] px-2 py-0.5 text-[10px] font-black text-white">{pendingAccounts} pending</span>}
+      </button>)}
     </div>
     <input className={`${input} mb-4 max-w-sm`} placeholder="Search name, phone, area or reference…" value={q} onChange={(e) => setQ(e.target.value)} />
-    {total > v[kind].length && <p className="mb-4 text-xs text-[var(--a-muted)]">Showing the latest {v[kind].length} of {total}.</p>}
-    <div className="space-y-3">{rows.map((r) => (
-      <div key={r.id} className={card}>
+    {total > shownCount && <p className="mb-4 text-xs text-[var(--a-muted)]">Showing the latest {shownCount} of {total}.</p>}
+    {kind === "accounts" ? <>
+      <div className={`${card} mb-4`}>
+        <p className="text-sm text-[var(--a-muted)]">Payouts here are admin-entered records of money <b className="text-[var(--a-text)]">already paid</b> only — recording one does not send money, and there is no balance or formula behind it. TeaRX&rsquo;s 10% is one total pool divided among supplying vendors, not 10% each and not a guaranteed amount for any vendor.</p>
+        {(v.counts.payouts ?? 0) > payouts.length && <p className="mt-2 text-xs text-[var(--a-muted)]">Showing the latest {payouts.length} of {v.counts.payouts} payout records.</p>}
+      </div>
+      <div className="space-y-3">{accountRows.map((a) => {
+        const history = payouts.filter((x) => x.vendorAccountId === a.id);
+        const draft = draftOf(a.id);
+        const setDraft = (patch: Partial<typeof draft>) => setDrafts((m) => ({ ...m, [a.id]: { ...draftOf(a.id), ...patch } }));
+        return <div key={a.id} className={card}>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="font-semibold text-[var(--a-text)]">{a.stallName}</p>
+            <span className="text-xs text-[var(--a-muted)]">{formatShortDate(a.createdAt)}</span>
+            <span className={`ml-auto rounded-full px-3 py-1 text-[10px] font-black uppercase ${pill(a.approvalStatus)}`}>{a.approvalStatus}</span>
+          </div>
+          <dl className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+            <div className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">Phone</dt>
+              <dd><a className="font-semibold text-[var(--a-accent)] underline" href={`tel:${a.phone.replace(/[^+\d]/g, "")}`}>{a.phone}</a></dd></div>
+            <div className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">Email</dt>
+              <dd className="min-w-0 truncate"><a className="text-[var(--a-accent)] underline" href={`mailto:${encodeURIComponent(a.email)}`}>{a.email}</a></dd></div>
+            {([["Vendor", a.fullName], ["Area", [a.area, a.city].filter(Boolean).join(", ")], ["Used patti", a.dailyQuantity], ["Collection time", a.collectionTime]] as Array<[string, string | null]>)
+              .filter(([, val]) => val).map(([label, val]) => (
+                <div key={label} className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">{label}</dt><dd className="text-[var(--a-text)]">{val}</dd></div>))}
+          </dl>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {a.approvalStatus !== "approved" && <button className={gold} disabled={busy === `approval:${a.id}`} onClick={() => setApproval(a, "approved")}>Approve</button>}
+            {a.approvalStatus !== "rejected" && <button className={`${ghost} !text-[#DC2626]`} disabled={busy === `approval:${a.id}`} onClick={() => setApproval(a, "rejected")}>Reject</button>}
+            {a.approvalStatus !== "pending" && <button className={ghost} disabled={busy === `approval:${a.id}`} onClick={() => setApproval(a, "pending")}>Set pending</button>}
+            {busy === `approval:${a.id}` && <span className="self-center text-xs text-[var(--a-muted)]">Saving…</span>}
+          </div>
+          {(a.approvalStatus === "approved" || history.length > 0) && <div className="mt-4 border-t border-[var(--a-border)] pt-4">
+            <p className="text-[10px] uppercase tracking-widest text-[var(--a-muted)]">Payout records</p>
+            {history.length ? <ul className="mt-2 space-y-1.5 text-sm">{history.map((x) => (
+              <li key={x.id} className="flex flex-wrap gap-x-3">
+                <b className="text-[var(--a-text)]">{formatPayout(x.amount)}</b>
+                <span className="text-[var(--a-muted)]">{formatDateOnly(x.payoutDate)}</span>
+                {x.period && <span className="text-[var(--a-muted)]">{x.period}</span>}
+                {x.note && <span className="text-[var(--a-muted)]">— {x.note}</span>}
+              </li>))}</ul>
+              : <p className="mt-2 text-sm text-[var(--a-muted)]">No payout recorded for this vendor yet.</p>}
+            {a.approvalStatus === "approved" && <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); submitPayout(a); }}>
+              <label className="text-xs text-[var(--a-muted)]">Amount already paid (₹)
+                <input className={`${input} mt-1`} inputMode="decimal" placeholder="e.g. 250" value={draft.amount}
+                  onChange={(e) => setDraft({ amount: e.target.value })} /></label>
+              <label className="text-xs text-[var(--a-muted)]">Date paid
+                <input type="date" className={`${input} mt-1`} value={draft.payoutDate}
+                  onChange={(e) => setDraft({ payoutDate: e.target.value })} /></label>
+              <label className="text-xs text-[var(--a-muted)]">Period (optional)
+                <input className={`${input} mt-1`} maxLength={80} placeholder="e.g. December 2026" value={draft.period}
+                  onChange={(e) => setDraft({ period: e.target.value })} /></label>
+              <label className="text-xs text-[var(--a-muted)]">Note (optional)
+                <input className={`${input} mt-1`} maxLength={500} value={draft.note}
+                  onChange={(e) => setDraft({ note: e.target.value })} /></label>
+              <div><button type="submit" className={gold} disabled={busy === `payout:${a.id}`}>
+                {busy === `payout:${a.id}` ? "Saving…" : "Record payout already paid"}</button></div>
+            </form>}
+          </div>}
+        </div>;
+      })}
+        {!accountRows.length && <p className="text-[var(--a-muted)]">{q.trim() ? "Nothing matches that search." : VENDOR_KINDS[0].empty}</p>}
+      </div>
+    </> : <div className="space-y-3">{rows.map((r) => {
+      const linked = r.vendorAccountId ? accounts.find((a) => a.id === r.vendorAccountId) : undefined;
+      return <div key={r.id} className={card}>
         <div className="flex flex-wrap items-center gap-3">
           <p className="font-semibold text-[var(--a-text)]">{r.title}</p>
           <span className="text-xs font-semibold text-[var(--a-accent)]">{r.reference}</span>
           <span className="text-xs text-[var(--a-muted)]">{formatShortDate(r.createdAt)}</span>
-          <span className={`ml-auto rounded-full px-3 py-1 text-[10px] font-black uppercase ${r.status === "new" ? "bg-[#FEF3C7] text-[#92400E]" : "bg-[var(--a-soft)] text-[var(--a-muted)]"}`}>{r.status}</span>
+          <span className={`ml-auto rounded-full px-3 py-1 text-[10px] font-black uppercase ${pill(r.status)}`}>{kind === "collections" ? collectionLabel(r.status) : r.status}</span>
         </div>
         <dl className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
           <div className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">Phone</dt>
@@ -720,9 +847,24 @@ function Vendors({ d, retry, refreshing }: { d: Data; retry: () => void; refresh
             <div key={label} className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">{label}</dt><dd className="text-[var(--a-text)]">{val}</dd></div>))}
         </dl>
         {r.note && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-[var(--a-soft)] p-3 text-sm text-[var(--a-text)]">{r.note}</p>}
-      </div>))}
+        {kind === "collections" && <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-[var(--a-border)] pt-4">
+          <label className="text-xs text-[var(--a-muted)]">Collection status
+            <select className={`${input} mt-1 w-48`} value={r.status} disabled={busy === `collection:${r.id}`}
+              onChange={(e) => { if (e.target.value !== r.status)
+                run(`collection:${r.id}`, { action: "collection:status", collectionId: r.id, status: e.target.value },
+                  `Collection marked ${collectionLabel(e.target.value)}.`); }}>
+              {!(r.status in COLLECTION_LABELS) && <option value={r.status}>{collectionLabel(r.status)}</option>}
+              {(Object.keys(COLLECTION_LABELS) as CollectionStatus[]).map((x) => <option key={x} value={x}>{COLLECTION_LABELS[x]}</option>)}
+            </select></label>
+          <p className="pb-2.5 text-xs text-[var(--a-muted)]">
+            {busy === `collection:${r.id}` ? "Saving…"
+              : r.vendorAccountId ? `Portal request${linked ? ` · ${linked.stallName}` : ""}` : "Public form request"}
+          </p>
+        </div>}
+      </div>;
+    })}
       {!rows.length && <p className="text-[var(--a-muted)]">{q.trim() ? "Nothing matches that search." : VENDOR_KINDS.find((k) => k.id === kind)?.empty}</p>}
-    </div>
+    </div>}
   </>;
 }
 

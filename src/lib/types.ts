@@ -74,10 +74,30 @@ export interface VendorSignup {
   phone: string; area: string; city: string; dailyQuantity: string;
   collectionTime: string | null; status: string; createdAt: string;
 }
+export type VendorApprovalStatus = "pending" | "approved" | "rejected";
+/** Internal collection statuses; the UI labels them Requested / Confirmed /
+ *  Collected / Closed. Stored rows may carry other legacy values, so the
+ *  row type below keeps status as string and writes are allowlist-checked. */
+export type CollectionStatus = "new" | "scheduled" | "collected" | "closed";
 export interface CollectionRequest {
   id: string; reference: string; fullName: string; phone: string;
   area: string; readyQuantity: string; preferredDate: string | null;
   preferredTime: string | null; notes: string | null; status: string; createdAt: string;
+  /** Portal account that made the request; null for public-form requests. */
+  vendorAccountId: string | null;
+}
+/** Vendor portal account (id = auth user id) — admin API only. */
+export interface VendorAccount {
+  id: string; email: string; fullName: string; stallName: string;
+  phone: string; area: string; city: string; dailyQuantity: string;
+  collectionTime: string | null; approvalStatus: string;
+  createdAt: string; updatedAt: string;
+}
+/** One admin-entered record of a payout that was actually made. There is
+ *  no balance and no formula behind it. */
+export interface VendorPayout {
+  id: string; vendorAccountId: string; amount: number; payoutDate: string;
+  period: string | null; note: string | null; createdAt: string;
 }
 export interface RetailerEnquiry {
   id: string; reference: string; fullName: string; businessName: string;
@@ -86,5 +106,6 @@ export interface RetailerEnquiry {
 }
 export interface VendorSubmissions {
   signups: VendorSignup[]; collections: CollectionRequest[]; retailers: RetailerEnquiry[];
-  counts: { signups: number; collections: number; retailers: number };
+  accounts: VendorAccount[]; payouts: VendorPayout[];
+  counts: { signups: number; collections: number; retailers: number; accounts: number; payouts: number };
 }
