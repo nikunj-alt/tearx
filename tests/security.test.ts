@@ -282,3 +282,21 @@ test("admin role is not Google-only, safeguards stay", () => {
   assert.ok(panel.includes("You cannot demote yourself."));
   assert.ok(panel.includes("Cannot demote the last admin."));
 });
+
+test("vendor submissions are admin-only, footer links the vendors site", () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+  const route = read("../src/app/api/admin/vendors/route.ts");
+  const page = read("../src/app/admin/page.tsx");
+  const footer = read("../src/components/layout/Footer.tsx");
+  // Guard runs before any database access; read-only, no write handler.
+  assert.ok(route.indexOf("adminGuard()") < route.indexOf("getSupabaseServer()"));
+  for (const t of ["tearx_vendor_signups", "tearx_collection_requests", "tearx_retailer_enquiries"])
+    assert.ok(route.includes(t));
+  assert.ok(!/export async function (POST|PUT|PATCH|DELETE)/.test(route));
+  assert.ok(route.includes('"Cache-Control": "no-store"'));
+  // The browser only calls the guarded route — no keys or tables client-side.
+  assert.ok(page.includes('"/api/admin/vendors"'));
+  assert.ok(!page.includes("tearx_vendor_signups") && !page.includes("SERVICE_ROLE"));
+  assert.ok(footer.includes('href="https://tearx-vendors.vercel.app"'));
+  assert.ok(footer.includes("For chai vendors"));
+});

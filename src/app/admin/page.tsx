@@ -10,7 +10,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { LayoutGrid, ShoppingBag, Package, Users as UsersIcon, Star, Inbox, FileText, Settings as SettingsIcon, Search, Bell, Plus, RefreshCw } from "lucide-react";
+import { LayoutGrid, ShoppingBag, Package, Users as UsersIcon, Star, Inbox, Store, FileText, Settings as SettingsIcon, Search, Bell, Plus, RefreshCw } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import AccountModal from "@/components/auth/AccountModal";
 import BrandLogo from "@/components/ui/BrandLogo";
@@ -18,17 +18,18 @@ import { categoryLabels } from "@/lib/data/products";
 import { CONTENT_EDITOR_GROUPS, CONTENT_FIELDS, type SiteContent } from "@/lib/site-content";
 import { MAX_FREE_SHIPPING_THRESHOLD_INR, MAX_LOW_STOCK_THRESHOLD, MAX_SHIPPING_FEE_INR, MAX_STOCK_COUNT, storeRulesFromContent } from "@/lib/store-rules";
 import { formatINR, formatShortDate, ORDER_STATUS_LABELS } from "@/lib/utils";
-import type { Category, ContactMessage, Order, OrderStatus, Product } from "@/lib/types";
+import type { Category, ContactMessage, Order, OrderStatus, Product, VendorSubmissions } from "@/lib/types";
 
-type Tab = "overview" | "orders" | "products" | "users" | "reviews" | "contacts" | "content" | "settings";
+type Tab = "overview" | "orders" | "products" | "users" | "reviews" | "contacts" | "vendors" | "content" | "settings";
 interface AdminUser { userId: string; name: string; email: string; phone: string; city: string; state: string; pincode: string; role: string; googleLinked: boolean; createdAt: string }
 interface AdminReview { id: string; userId: string; name: string; productSlug: string | null; rating: number; body: string; approved: boolean; createdAt: string }
-interface Data { orders: Order[]; products: Product[]; contacts: ContactMessage[]; users: AdminUser[]; reviews: AdminReview[]; content: SiteContent | null; me: string | null }
+interface Data { orders: Order[]; products: Product[]; contacts: ContactMessage[]; users: AdminUser[]; reviews: AdminReview[]; content: SiteContent | null; me: string | null; vendors: VendorSubmissions | null }
 
 const TABS = [
   { id: "overview", label: "Overview", icon: LayoutGrid, group: "Store" }, { id: "orders", label: "Orders", icon: ShoppingBag, group: "Store" },
   { id: "products", label: "Products", icon: Package, group: "Store" }, { id: "users", label: "Users", icon: UsersIcon, group: "Store" },
   { id: "reviews", label: "Reviews", icon: Star, group: "Engage" }, { id: "contacts", label: "Inbox", icon: Inbox, group: "Engage" },
+  { id: "vendors", label: "Vendors", icon: Store, group: "Engage" },
   { id: "content", label: "Site Content", icon: FileText, group: "Website" }, { id: "settings", label: "Settings", icon: SettingsIcon, group: "Website" },
 ] as const;
 const STATUSES = Object.keys(ORDER_STATUS_LABELS) as OrderStatus[];
@@ -101,7 +102,7 @@ function ThemeToggle() {
 
 function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>("overview");
-  const [d, setD] = useState<Data>({ orders: [], products: [], contacts: [], users: [], reviews: [], content: null, me: null });
+  const [d, setD] = useState<Data>({ orders: [], products: [], contacts: [], users: [], reviews: [], content: null, me: null, vendors: null });
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -126,6 +127,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       const sources = [
         ["Orders", "/api/admin/orders"], ["Products", "/api/admin/products"],
         ["Inbox", "/api/admin/contacts"], ["Panel (users, reviews, content)", "/api/admin/panel"],
+        ["Vendors", "/api/admin/vendors"],
       ] as const;
       const settled = await Promise.allSettled(sources.map(([, path]) => api(path)));
       const errors: string[] = [];
@@ -140,7 +142,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         if (!res.ok) { errors.push(`${label} failed to load (${res.status})${data.error ? `: ${data.error}` : ""}.`); return null; }
         return data;
       });
-      const [o, pr, c, panel] = ok;
+      const [o, pr, c, panel, v] = ok;
       // Merge only what succeeded — a failed source keeps its previous data
       // instead of silently blanking the panel.
       setD((prev) => ({
@@ -151,6 +153,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         reviews: panel ? ((panel.reviews as AdminReview[]) ?? []) : prev.reviews,
         content: panel ? ((panel.content as SiteContent) ?? null) : prev.content,
         me: panel ? ((panel.me as string) ?? null) : prev.me,
+        vendors: v ? ((v.vendors as VendorSubmissions) ?? null) : prev.vendors,
       }));
       if (panel) setWarnings(Array.isArray(panel.warnings) ? panel.warnings.filter((w): w is string => typeof w === "string" && Boolean(w)) : []);
       setLoadErrors(errors);
@@ -176,6 +179,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   }, [reload]);
   const pending = d.orders.filter((o) => o.status === "pending").length;
   const unread = d.contacts.filter((c) => !c.reply).length;
+  const newVendors = d.vendors ? [...d.vendors.signups, ...d.vendors.collections, ...d.vendors.retailers].filter((x) => x.status === "new").length : 0;
 
   return (
     <Shell><div className="flex min-h-screen flex-col lg:flex-row">
@@ -194,6 +198,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 <Icon size={17} aria-hidden />{t.label}
                 {t.id === "orders" && pending > 0 && <Badge n={pending} />}
                 {t.id === "contacts" && unread > 0 && <Badge n={unread} />}
+                {t.id === "vendors" && newVendors > 0 && <Badge n={newVendors} />}
               </button>); })}
           </div>)}
         </nav>
@@ -245,6 +250,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           {tab === "users" && <Users d={d} act={act} />}
           {tab === "reviews" && <Reviews d={d} act={act} />}
           {tab === "contacts" && <Contacts d={d} act={act} />}
+          {tab === "vendors" && <Vendors d={d} retry={reload} refreshing={refreshing} />}
           {tab === "content" && (d.content
             ? <ContentEditor content={d.content} act={act} groups={[...CONTENT_EDITOR_GROUPS]} title="Site content" blurb="Edit the live site's words — every public page, legal text and SEO titles. Pick a section or search. Blank-safe: anything unset falls back to the shipped text." />
             : <ContentUnavailable title="Site content" retry={reload} refreshing={refreshing} />)}
@@ -661,6 +667,62 @@ function Contacts({ d, act }: { d: Data; act: Act }) {
           <button type="button" className={`${ghost} !text-[#DC2626]`} onClick={() => confirm("Delete this message?") && act(() => post("/api/admin/panel", { action: "contact:delete", id: c.id }), "Message deleted.")}>Delete</button>
         </form></div>))}
       {!d.contacts.length && <p className="text-[var(--a-muted)]">Inbox zero.</p>}</div>
+  </>;
+}
+
+type VendorKind = "signups" | "collections" | "retailers";
+const VENDOR_KINDS: Array<{ id: VendorKind; label: string; empty: string }> = [
+  { id: "signups", label: "Vendor signups", empty: "No chai vendors have joined yet." },
+  { id: "collections", label: "Collection requests", empty: "No collection requests yet." },
+  { id: "retailers", label: "Shops & cafes", empty: "No shops or cafes have enquired yet." },
+];
+
+/** Read-only submissions from tearx-vendors.vercel.app. Private details
+ *  arrive only through the admin-guarded /api/admin/vendors route. */
+function Vendors({ d, retry, refreshing }: { d: Data; retry: () => void; refreshing: boolean }) {
+  const [kind, setKind] = useState<VendorKind>("signups");
+  const [q, setQ] = useState("");
+  const v = d.vendors;
+  if (!v) return <>
+    <H title="Vendors" blurb="Submissions from the TeaRX Vendors site." />
+    <div className={card}>
+      <p className="text-sm text-[var(--a-muted)]">Vendor submissions could not be loaded, so this is not an empty list — retry, and if it keeps failing sign out and sign in again.</p>
+      <button className={`${gold} mt-4`} disabled={refreshing} onClick={retry}>{refreshing ? "Retrying…" : "Retry"}</button>
+    </div></>;
+  const rows = v[kind].map((x) => {
+    if (kind === "signups") { const r = x as VendorSubmissions["signups"][number]; return { ...r, title: r.stallName, details: [["Vendor", r.fullName], ["Area", [r.area, r.city].filter(Boolean).join(", ")], ["Used patti", r.dailyQuantity], ["Collection time", r.collectionTime]] as Array<[string, string | null]>, note: null as string | null, email: null as string | null }; }
+    if (kind === "collections") { const r = x as VendorSubmissions["collections"][number]; return { ...r, title: r.fullName, details: [["Area", r.area], ["Ready", r.readyQuantity], ["Preferred date", r.preferredDate ? formatShortDate(r.preferredDate) : null], ["Preferred time", r.preferredTime]] as Array<[string, string | null]>, note: r.notes, email: null as string | null }; }
+    const r = x as VendorSubmissions["retailers"][number]; return { ...r, title: r.businessName, details: [["Contact", r.fullName], ["Type", r.businessType], ["Area", r.area]] as Array<[string, string | null]>, note: r.interest, email: r.email };
+  }).filter((r) => JSON.stringify(r).toLowerCase().includes(q.trim().toLowerCase()));
+  const total = v.counts[kind];
+  return <>
+    <H title="Vendors" blurb="Chai vendor signups, collection requests and shop enquiries from tearx-vendors.vercel.app, newest first. Read-only — call or email them directly; phone numbers are never public." />
+    <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Submission type">
+      {VENDOR_KINDS.map((k) => <button key={k.id} aria-pressed={kind === k.id} onClick={() => { setKind(k.id); setQ(""); }}
+        className={kind === k.id ? selectedChip : ghost}>{k.label} ({v.counts[k.id]})</button>)}
+    </div>
+    <input className={`${input} mb-4 max-w-sm`} placeholder="Search name, phone, area or reference…" value={q} onChange={(e) => setQ(e.target.value)} />
+    {total > v[kind].length && <p className="mb-4 text-xs text-[var(--a-muted)]">Showing the latest {v[kind].length} of {total}.</p>}
+    <div className="space-y-3">{rows.map((r) => (
+      <div key={r.id} className={card}>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="font-semibold text-[var(--a-text)]">{r.title}</p>
+          <span className="text-xs font-semibold text-[var(--a-accent)]">{r.reference}</span>
+          <span className="text-xs text-[var(--a-muted)]">{formatShortDate(r.createdAt)}</span>
+          <span className={`ml-auto rounded-full px-3 py-1 text-[10px] font-black uppercase ${r.status === "new" ? "bg-[#FEF3C7] text-[#92400E]" : "bg-[var(--a-soft)] text-[var(--a-muted)]"}`}>{r.status}</span>
+        </div>
+        <dl className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+          <div className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">Phone</dt>
+            <dd><a className="font-semibold text-[var(--a-accent)] underline" href={`tel:${r.phone.replace(/[^+\d]/g, "")}`}>{r.phone}</a></dd></div>
+          {r.email && <div className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">Email</dt>
+            <dd className="min-w-0 truncate"><a className="text-[var(--a-accent)] underline" href={`mailto:${encodeURIComponent(r.email)}`}>{r.email}</a></dd></div>}
+          {r.details.filter(([, val]) => val).map(([label, val]) => (
+            <div key={label} className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">{label}</dt><dd className="text-[var(--a-text)]">{val}</dd></div>))}
+        </dl>
+        {r.note && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-[var(--a-soft)] p-3 text-sm text-[var(--a-text)]">{r.note}</p>}
+      </div>))}
+      {!rows.length && <p className="text-[var(--a-muted)]">{q.trim() ? "Nothing matches that search." : VENDOR_KINDS.find((k) => k.id === kind)?.empty}</p>}
+    </div>
   </>;
 }
 

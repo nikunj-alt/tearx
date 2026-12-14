@@ -37,6 +37,9 @@ interface MockDbStore {
   contacts: Map<string, ContactRow>;
   reviews: Map<string, MockRow>;
   siteContent: Map<string, MockRow>;
+  vendorSignups: Map<string, MockRow>;
+  collectionRequests: Map<string, MockRow>;
+  retailerEnquiries: Map<string, MockRow>;
   storage: Map<string, string>;
 }
 
@@ -70,12 +73,18 @@ function getMockDb(): MockDbStore {
       contacts: new Map<string, ContactRow>(),
       reviews: new Map<string, MockRow>(),
       siteContent: new Map<string, MockRow>(),
+      vendorSignups: new Map<string, MockRow>(),
+      collectionRequests: new Map<string, MockRow>(),
+      retailerEnquiries: new Map<string, MockRow>(),
       storage: new Map<string, string>(),
     };
   }
   // A store created before a table existed (dev HMR) gains it empty.
   globalStore.__tearx_mock_db.reviews ??= new Map<string, MockRow>();
   globalStore.__tearx_mock_db.siteContent ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.vendorSignups ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.collectionRequests ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.retailerEnquiries ??= new Map<string, MockRow>();
   return globalStore.__tearx_mock_db;
 }
 
@@ -89,6 +98,9 @@ function mockTable(table: string): { rows: Map<string, MockRow>; pk: string } | 
     ecobrew_contacts: { rows: db.contacts, pk: "id" },
     ecobrew_reviews: { rows: db.reviews, pk: "id" },
     site_content: { rows: db.siteContent, pk: "key" },
+    tearx_vendor_signups: { rows: db.vendorSignups, pk: "id" },
+    tearx_collection_requests: { rows: db.collectionRequests, pk: "id" },
+    tearx_retailer_enquiries: { rows: db.retailerEnquiries, pk: "id" },
   };
   return (tables[table] as { rows: Map<string, MockRow>; pk: string } | undefined) ?? null;
 }

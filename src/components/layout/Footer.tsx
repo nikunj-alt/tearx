@@ -63,6 +63,11 @@ export default function Footer() {
                   {c.nav_find_us}
                 </Link>
               </li>
+              <li>
+                <a href="https://tearx-vendors.vercel.app" className="text-stone hover:text-white transition-colors">
+                  For chai vendors &amp; shops
+                </a>
+              </li>
             </ul>
           </div>
 

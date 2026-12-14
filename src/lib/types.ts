@@ -67,3 +67,24 @@ export interface ProcessStep {
   title: string;
   body: string;
 }
+
+/** Private TeaRX Vendors submissions — admin API only, never public. */
+export interface VendorSignup {
+  id: string; reference: string; fullName: string; stallName: string;
+  phone: string; area: string; city: string; dailyQuantity: string;
+  collectionTime: string | null; status: string; createdAt: string;
+}
+export interface CollectionRequest {
+  id: string; reference: string; fullName: string; phone: string;
+  area: string; readyQuantity: string; preferredDate: string | null;
+  preferredTime: string | null; notes: string | null; status: string; createdAt: string;
+}
+export interface RetailerEnquiry {
+  id: string; reference: string; fullName: string; businessName: string;
+  businessType: string; phone: string; email: string | null; area: string;
+  interest: string | null; status: string; createdAt: string;
+}
+export interface VendorSubmissions {
+  signups: VendorSignup[]; collections: CollectionRequest[]; retailers: RetailerEnquiry[];
+  counts: { signups: number; collections: number; retailers: number };
+}
