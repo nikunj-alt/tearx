@@ -10,7 +10,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { LayoutGrid, ShoppingBag, Package, Users as UsersIcon, Star, Inbox, Store, FileText, Settings as SettingsIcon, Search, Bell, Plus, RefreshCw } from "lucide-react";
+import { LayoutGrid, ShoppingBag, Package, Users as UsersIcon, Star, Inbox, Store, FileText, Settings as SettingsIcon, Search, Bell, Plus, RefreshCw, CalendarDays, ClipboardList, Download, Layers, Leaf, MapPin, PackageCheck, Phone, Printer, Route, TriangleAlert, Truck } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import AccountModal from "@/components/auth/AccountModal";
 import BrandLogo from "@/components/ui/BrandLogo";
@@ -671,18 +671,36 @@ function Contacts({ d, act }: { d: Data; act: Act }) {
   </>;
 }
 
-type VendorKind = "accounts" | "signups" | "collections" | "retailers";
-const VENDOR_KINDS: Array<{ id: VendorKind; label: string; empty: string }> = [
-  { id: "accounts", label: "Portal accounts", empty: "No vendor portal accounts yet." },
-  { id: "signups", label: "Vendor signups", empty: "No chai vendors have joined yet." },
-  { id: "collections", label: "Collection requests", empty: "No collection requests yet." },
-  { id: "retailers", label: "Shops & cafes", empty: "No shops or cafes have enquired yet." },
-];
+/* ================= TeaRX vendor operations centre =================
+ * Real rows only, all through the admin-guarded /api/admin/vendors route:
+ * portal accounts, signups, collection requests, shop enquiries, batches,
+ * admin-entered payout records and the admin audit trail. No GPS or live
+ * tracking, no wallet, no invented yields/CO2 — a planned date is a plan,
+ * an actual quantity is what an admin recorded, and private notes stay
+ * labelled private. */
+type VSignup = VendorSubmissions["signups"][number];
+type VCollection = VendorSubmissions["collections"][number];
+type VRetailer = VendorSubmissions["retailers"][number];
+type VAccount = NonNullable<VendorSubmissions["accounts"]>[number];
+type VBatch = NonNullable<VendorSubmissions["batches"]>[number];
+type VendorView = "overview" | "collections" | "route" | "agenda" | "accounts" | "signups" | "shops" | "batches" | "activity";
+type Quick = "all" | "new" | "today" | "tomorrow" | "overdue" | "unassigned" | "unscheduled" | "high" | "week" | "collected";
+
 const COLLECTION_LABELS: Record<CollectionStatus, string> = {
   new: "Requested", scheduled: "Confirmed", collected: "Collected", closed: "Closed",
 };
-const collectionLabel = (s: string) =>
-  COLLECTION_LABELS[s as CollectionStatus] ?? (s ? s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Unknown");
+const COLLECTION_STATUSES = Object.keys(COLLECTION_LABELS) as CollectionStatus[];
+const SIGNUP_STATUSES = ["new", "contacted", "active", "paused", "closed"];
+const SHOP_STATUSES = ["new", "contacted", "stocking", "closed"];
+const BATCH_STATUSES = ["planned", "in_production", "drying", "ready", "closed"];
+const PRIORITIES = ["low", "normal", "high", "urgent"];
+const ACTUAL_UNITS = ["kg", "g", "bag", "bucket"];
+const vCard = "rounded-2xl border border-[var(--a-border)] bg-[var(--a-card)] p-5 shadow-[0_1px_2px_rgba(11,61,46,0.05),0_16px_36px_-28px_rgba(11,61,46,0.45)]";
+const vLabel = "block text-xs font-medium text-[var(--a-muted)]";
+const vEyebrow = "text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--a-muted)]";
+const titleCase = (s: string) => (s ? s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Unknown");
+const collectionLabel = (s: string) => COLLECTION_LABELS[s as CollectionStatus] ?? titleCase(s);
+const isActive = (c: VCollection) => c.status !== "collected" && c.status !== "closed";
 /** Payout amounts keep their paise (formatINR rounds to whole rupees). */
 const formatPayout = (n: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(n);
@@ -692,180 +710,854 @@ const formatDateOnly = (iso: string) => {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
     .toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—";
 };
-const localToday = () => {
-  const n = new Date();
-  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+const isoOf = (n: Date) => `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+const localToday = () => isoOf(new Date());
+const addDaysIso = (iso: string, days: number) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return isoOf(new Date(y, m - 1, d + days));
+};
+/** Monday–Sunday week containing today, for "collected this week". */
+const weekRange = (today: string) => {
+  const [y, m, d] = today.split("-").map(Number);
+  const dow = (new Date(y, m - 1, d).getDay() + 6) % 7; // Mon = 0
+  const start = addDaysIso(today, -dow);
+  return { start, end: addDaysIso(start, 6) };
+};
+/** Digits only, last 10 — so +91 / 0 prefixes still match the same phone. */
+const normPhone = (p: string) => { const d = (p || "").replace(/\D/g, ""); return d.length > 10 ? d.slice(-10) : d; };
+const htmlEsc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
+/** Actual recorded quantities grouped by their own unit — never converted,
+ *  because a bag or bucket has no honest fixed weight here. */
+const unitTotals = (rows: VCollection[]) => {
+  const m = new Map<string, number>();
+  for (const c of rows) if (c.actualQuantity !== null && c.actualQuantity !== undefined && c.actualUnit)
+    m.set(c.actualUnit, (m.get(c.actualUnit) ?? 0) + Number(c.actualQuantity));
+  return [...m.entries()].sort((a, b) => ACTUAL_UNITS.indexOf(a[0]) - ACTUAL_UNITS.indexOf(b[0]));
+};
+const fmtQty = (n: number) => new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 }).format(n);
+/** Client-side CSV of rows the admin already holds; formula injection safe. */
+function downloadCsv(name: string, rows: unknown[][]) {
+  const esc = (v: unknown) => {
+    let t = String(v ?? "");
+    if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+    return `"${t.replace(/"/g, '""')}"`;
+  };
+  const url = URL.createObjectURL(new Blob(["\uFEFF" + rows.map((r) => r.map(esc).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a"); a.href = url; a.download = name; a.click();
+  URL.revokeObjectURL(url);
+}
+const vPill = (s: string) =>
+  ["approved", "collected", "active", "stocking", "ready"].includes(s) ? "bg-[#DCFCE7] text-[#166534]"
+  : ["rejected", "urgent"].includes(s) ? "bg-[#FEE2E2] text-[#991B1B]"
+  : ["pending", "new", "high"].includes(s) ? "bg-[#FEF3C7] text-[#92400E]"
+  : ["scheduled", "contacted", "in_production", "drying", "planned"].includes(s) ? "bg-[#E0F2E9] text-[#0B3D2E]"
+  : "bg-[var(--a-soft)] text-[var(--a-muted)]";
+const Pill = ({ s, label }: { s: string; label?: string }) => (
+  <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wide ${vPill(s)}`}>{label ?? titleCase(s)}</span>
+);
+const telHref = (p: string) => `tel:${p.replace(/[^+\d]/g, "")}`;
+/** Area text only ever goes to Maps — never a phone, note or name. */
+const mapHref = (area: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(area)}`;
+const groupBy = <T,>(rows: T[], key: (r: T) => string) => {
+  const m = new Map<string, T[]>();
+  for (const r of rows) { const k = key(r); m.set(k, [...(m.get(k) ?? []), r]); }
+  return [...m.entries()];
 };
 
-/** Portal accounts, submissions and payout records from
- *  tearx-vendors.vercel.app. Private details and every write go only
- *  through the admin-guarded /api/admin/vendors route. */
 function Vendors({ d, act, notify, retry, refreshing }: {
   d: Data; act: Act; notify: (m: string) => void; retry: () => void; refreshing: boolean;
 }) {
-  const [kind, setKind] = useState<VendorKind>("accounts");
+  const [view, setView] = useState<VendorView>("overview");
   const [q, setQ] = useState("");
+  const [quick, setQuick] = useState<Quick>("all");
+  const [sort, setSort] = useState("planned");
+  const [layout, setLayout] = useState<"pipeline" | "list">("pipeline");
+  const [accountFilter, setAccountFilter] = useState("all");
   const [busy, setBusy] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, { amount: string; payoutDate: string; period: string; note: string }>>({});
+  const [selected, setSelected] = useState<string[]>([]);
+  const [openId, setOpenId] = useState("");
+  const [cDrafts, setCDrafts] = useState<Record<string, Record<string, string>>>({});
+  const [eDrafts, setEDrafts] = useState<Record<string, Record<string, string>>>({});
+  const [payoutDrafts, setPayoutDrafts] = useState<Record<string, { amount: string; payoutDate: string; period: string; note: string }>>({});
+  const [bulk, setBulk] = useState<Record<string, string>>({});
+  const [newBatch, setNewBatch] = useState<Record<string, string>>({ code: "", batchDate: localToday(), status: "planned", note: "" });
+  const [batchDrafts, setBatchDrafts] = useState<Record<string, Record<string, string>>>({});
   const v = d.vendors;
   if (!v) return <>
     <H title="Vendors" blurb="Vendor portal accounts and submissions from the TeaRX Vendors site." />
-    <div className={card}>
+    <div className={vCard}>
       <p className="text-sm text-[var(--a-muted)]">Vendor data could not be loaded, so this is not an empty list — retry, and if it keeps failing sign out and sign in again.</p>
       <button className={`${gold} mt-4`} disabled={refreshing} onClick={retry}>{refreshing ? "Retrying…" : "Retry"}</button>
     </div></>;
-  const accounts = v.accounts ?? [];
-  const payouts = v.payouts ?? [];
-  const pendingAccounts = accounts.filter((a) => a.approvalStatus === "pending").length;
-  const matches = (x: unknown) => JSON.stringify(x).toLowerCase().includes(q.trim().toLowerCase());
-  const accountRows = accounts.filter(matches);
-  const rows = kind === "accounts" ? [] : v[kind].map((x) => {
-    if (kind === "signups") { const r = x as VendorSubmissions["signups"][number]; return { ...r, vendorAccountId: null as string | null, title: r.stallName, details: [["Vendor", r.fullName], ["Area", [r.area, r.city].filter(Boolean).join(", ")], ["Used patti", r.dailyQuantity], ["Collection time", r.collectionTime]] as Array<[string, string | null]>, note: null as string | null, email: null as string | null }; }
-    if (kind === "collections") { const r = x as VendorSubmissions["collections"][number]; return { ...r, title: r.fullName, details: [["Area", r.area], ["Ready", r.readyQuantity], ["Preferred date", r.preferredDate ? formatShortDate(r.preferredDate) : null], ["Preferred time", r.preferredTime]] as Array<[string, string | null]>, note: r.notes, email: null as string | null }; }
-    const r = x as VendorSubmissions["retailers"][number]; return { ...r, vendorAccountId: null as string | null, title: r.businessName, details: [["Contact", r.fullName], ["Type", r.businessType], ["Area", r.area]] as Array<[string, string | null]>, note: r.interest, email: r.email };
-  }).filter(matches);
-  const total = v.counts[kind] ?? 0;
-  const shownCount = kind === "accounts" ? accounts.length : v[kind].length;
+
+  const accounts = v.accounts ?? [], payouts = v.payouts ?? [], batches = v.batches ?? [], audit = v.audit ?? [];
+  const today = localToday(), tomorrow = addDaysIso(today, 1), week = weekRange(today);
+  const needle = q.trim().toLowerCase();
+  const hit = (...parts: Array<string | null | undefined>) => !needle || parts.filter(Boolean).join(" ").toLowerCase().includes(needle);
+  const accountOf = (id: string | null) => (id ? accounts.find((a) => a.id === id) : undefined);
+  const batchOf = (id: string | null | undefined) => (id ? batches.find((b) => b.id === id) : undefined);
+  const adminNames = [...new Set(d.users.filter((u) => u.role === "admin").map((u) => u.name).filter(Boolean))];
+
   const run = async (key: string, body: unknown, done: string) => {
     setBusy(key);
     try { return await act(() => post("/api/admin/vendors", body), done); }
     finally { setBusy(""); }
   };
-  const setApproval = (a: (typeof accounts)[number], status: VendorApprovalStatus) => {
-    const ask = status === "approved"
-      ? `Approve ${a.stallName} (${a.fullName}) for the vendor portal?`
-      : status === "rejected"
-        ? `Reject ${a.stallName} (${a.fullName})? Their portal account will be marked rejected.`
-        : `Set ${a.stallName} (${a.fullName}) back to pending?`;
+
+  /* ---- real command counts (loaded rows; truncation is called out) ---- */
+  const cols = v.collections;
+  const quickTest: Record<Quick, (c: VCollection) => boolean> = {
+    all: () => true,
+    new: (c) => c.status === "new",
+    today: (c) => isActive(c) && c.plannedDate === today,
+    tomorrow: (c) => isActive(c) && c.plannedDate === tomorrow,
+    overdue: (c) => isActive(c) && Boolean(c.plannedDate) && (c.plannedDate as string) < today,
+    unassigned: (c) => isActive(c) && !c.assignee,
+    unscheduled: (c) => isActive(c) && !c.plannedDate,
+    high: (c) => isActive(c) && (c.priority === "high" || c.priority === "urgent"),
+    week: (c) => c.status === "collected" && Boolean(c.collectedDate) && (c.collectedDate as string) >= week.start && (c.collectedDate as string) <= week.end,
+    collected: (c) => c.status === "collected",
+  };
+  const countQ = (k: Quick) => cols.filter(quickTest[k]).length;
+  const followUps = [
+    ...accounts.filter((a) => a.approvalStatus !== "rejected").map((a) => ({ id: a.id, date: a.followUpDate, label: `${a.stallName} (${a.fullName})`, kind: "Portal account", view: "accounts" as VendorView })),
+    ...v.signups.filter((s) => s.status !== "closed").map((s) => ({ id: s.id, date: s.followUpDate, label: `${s.stallName} (${s.fullName})`, kind: "Signup", view: "signups" as VendorView })),
+    ...v.retailers.filter((r) => r.status !== "closed").map((r) => ({ id: r.id, date: r.followUpDate, label: r.businessName, kind: "Shop", view: "shops" as VendorView })),
+  ].filter((f) => f.date) as Array<{ id: string; date: string; label: string; kind: string; view: VendorView }>;
+  const overdueFollowUps = followUps.filter((f) => f.date < today).length;
+  const payoutTotal = payouts.reduce((s, p) => s + Number(p.amount || 0), 0);
+  const actual = unitTotals(cols.filter((c) => c.status === "collected"));
+  const pendingAccounts = accounts.filter((a) => a.approvalStatus === "pending").length;
+
+  /* ---- filtered / sorted rows ---- */
+  const colHit = (c: VCollection) => hit(c.fullName, c.phone, c.reference, c.area, c.routeLabel, c.assignee, accountOf(c.vendorAccountId)?.stallName);
+  const prioRank = (c: VCollection) => PRIORITIES.indexOf(c.priority || "normal");
+  const sortCols = (rows: VCollection[]) => [...rows].sort((a, b) =>
+    sort === "newest" ? b.createdAt.localeCompare(a.createdAt)
+    : sort === "oldest" ? a.createdAt.localeCompare(b.createdAt)
+    : sort === "area" ? (a.area || "").localeCompare(b.area || "") || (a.plannedDate ?? "9999").localeCompare(b.plannedDate ?? "9999")
+    : sort === "priority" ? prioRank(b) - prioRank(a) || (a.plannedDate ?? "9999").localeCompare(b.plannedDate ?? "9999")
+    : (a.plannedDate ?? "9999-99-99").localeCompare(b.plannedDate ?? "9999-99-99")
+      || (a.plannedTime ?? "99").localeCompare(b.plannedTime ?? "99") || prioRank(b) - prioRank(a));
+  const filteredCols = sortCols(cols.filter((c) => colHit(c) && quickTest[quick](c)));
+  const searchedCols = sortCols(cols.filter(colHit));
+  const filteredAccounts = accounts.filter((a) => (accountFilter === "all" || a.approvalStatus === accountFilter)
+    && hit(a.fullName, a.stallName, a.phone, a.area, a.city, a.email));
+  const filteredSignups = v.signups.filter((s) => hit(s.fullName, s.stallName, s.phone, s.reference, s.area, s.city));
+  const filteredShops = v.retailers.filter((r) => hit(r.fullName, r.businessName, r.phone, r.reference, r.area, r.email));
+  const filteredBatches = batches.filter((b) => hit(b.code, b.status));
+  const filteredAudit = audit.filter((a) => hit(a.summary, a.action, a.entityType));
+
+  /* Duplicate phones across every vendor surface (digits, last 10). */
+  const phoneMap = new Map<string, string[]>();
+  const notePhone = (phone: string, label: string) => {
+    const k = normPhone(phone); if (k.length >= 7) phoneMap.set(k, [...(phoneMap.get(k) ?? []), label]);
+  };
+  accounts.forEach((a) => notePhone(a.phone, `Portal account · ${a.stallName}`));
+  v.signups.forEach((s) => notePhone(s.phone, `Signup · ${s.stallName} (${s.reference})`));
+  cols.forEach((c) => notePhone(c.phone, `Collection · ${c.fullName} (${c.reference})`));
+  v.retailers.forEach((r) => notePhone(r.phone, `Shop · ${r.businessName} (${r.reference})`));
+  const dupesOf = (phone: string) => { const l = phoneMap.get(normPhone(phone)) ?? []; return l.length > 1 ? l : []; };
+
+  const go = (next: VendorView, k: Quick = "all") => { setView(next); setQuick(k); };
+  const goCollection = (id: string) => { setQ(""); setQuick("all"); setLayout("list"); setOpenId(id); setView("collections"); };
+  const truncated = ([
+    ["collections", v.counts.collections, cols.length], ["accounts", v.counts.accounts, accounts.length],
+    ["signups", v.counts.signups, v.signups.length], ["shops", v.counts.retailers, v.retailers.length],
+    ["payout records", v.counts.payouts, payouts.length], ["batches", v.counts.batches ?? batches.length, batches.length],
+    ["activity entries", v.counts.audit ?? audit.length, audit.length],
+  ] as Array<[string, number, number]>).filter(([, total, shown]) => total > shown);
+
+  /* ---- collection editor ---- */
+  const cDraftOf = (c: VCollection): Record<string, string> => cDrafts[c.id] ?? {
+    status: c.status, plannedDate: c.plannedDate ?? "", plannedTime: (c.plannedTime ?? "").slice(0, 5),
+    assignee: c.assignee ?? "", routeLabel: c.routeLabel ?? "", priority: c.priority || "normal",
+    adminNote: c.adminNote ?? "", conditionNote: c.conditionNote ?? "",
+    actualQuantity: c.actualQuantity === null || c.actualQuantity === undefined ? "" : String(c.actualQuantity),
+    actualUnit: c.actualUnit ?? "", collectedDate: c.collectedDate ?? "", batchId: c.batchId ?? "",
+  };
+  const saveCollection = async (c: VCollection) => {
+    const t = cDraftOf(c);
+    const qty = t.actualQuantity.trim();
+    if (qty && (!/^\d+(\.\d{1,3})?$/.test(qty) || Number(qty) <= 0)) { notify("Actual quantity must be a number above 0, or left blank."); return; }
+    if (qty && !t.actualUnit) { notify("Pick the unit for the actual quantity — kg, g, bag or bucket."); return; }
+    if (t.status === "collected" && !t.collectedDate) { notify("Add the collected date before marking this collected."); return; }
+    if (await run(`col:${c.id}`, {
+      action: "collection:route", collectionId: c.id, status: t.status,
+      plannedDate: t.plannedDate || null, plannedTime: t.plannedTime || null,
+      assignee: t.assignee.trim() || null, routeLabel: t.routeLabel.trim() || null,
+      priority: t.priority, adminNote: t.adminNote.trim() || null,
+      conditionNote: t.conditionNote.trim() || null,
+      actualQuantity: qty ? Number(qty) : null, actualUnit: qty ? t.actualUnit : null,
+      collectedDate: t.collectedDate || null,
+      batchId: t.status === "collected" ? t.batchId || null : null,
+    }, "Collection saved.")) setCDrafts((m) => { const n = { ...m }; delete n[c.id]; return n; });
+  };
+  const quickMove = (c: VCollection, status: string) =>
+    run(`col:${c.id}`, { action: "collection:status", collectionId: c.id, status }, `Collection marked ${collectionLabel(status)}.`);
+
+  const collectionEditor = (c: VCollection) => {
+    const t = cDraftOf(c);
+    const set = (patch: Record<string, string>) => setCDrafts((m) => ({ ...m, [c.id]: { ...cDraftOf(c), ...patch } }));
+    const linked = accountOf(c.vendorAccountId);
+    return <form className="mt-4 rounded-xl border border-[var(--a-border)] bg-[var(--a-soft)]/60 p-4"
+      aria-label={`Edit collection ${c.reference}`}
+      onSubmit={(e) => { e.preventDefault(); saveCollection(c); }}>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--a-muted)]">
+        <span>{c.vendorAccountId ? `Portal request${linked ? ` · ${linked.stallName}` : ""}` : "Public form request"} · asked {formatShortDate(c.createdAt)}</span>
+        {c.preferredDate && <span>· vendor preferred {formatDateOnly(c.preferredDate)}{c.preferredTime ? ` ${c.preferredTime}` : ""}</span>}
+        <span className="ml-auto flex flex-wrap gap-2">
+          <a className={ghost} href={telHref(c.phone)} aria-label={`Call ${c.fullName}`}><Phone size={14} aria-hidden />&nbsp;Call {c.phone}</a>
+          <a className={ghost} href={mapHref(c.area)} target="_blank" rel="noreferrer" aria-label={`Search Maps for the area ${c.area} only`}><MapPin size={14} aria-hidden />&nbsp;Map: area search</a>
+        </span>
+      </div>
+      {c.notes && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-[var(--a-card)] p-3 text-sm">{c.notes}</p>}
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <label className={vLabel}>Status<select className={`${input} mt-1`} value={t.status} onChange={(e) => set({ status: e.target.value })}>
+          {!COLLECTION_STATUSES.includes(t.status as CollectionStatus) && <option value={t.status}>{collectionLabel(t.status)}</option>}
+          {COLLECTION_STATUSES.map((s) => <option key={s} value={s}>{COLLECTION_LABELS[s]}</option>)}</select></label>
+        <label className={vLabel}>Planned date<input type="date" className={`${input} mt-1`} value={t.plannedDate} onChange={(e) => set({ plannedDate: e.target.value })} /></label>
+        <label className={vLabel}>Planned time<input type="time" className={`${input} mt-1`} value={t.plannedTime} onChange={(e) => set({ plannedTime: e.target.value })} /></label>
+        <label className={vLabel}>Assignee (free text)<input className={`${input} mt-1`} list="tearx-admin-names" maxLength={80} placeholder="Who is collecting?" value={t.assignee} onChange={(e) => set({ assignee: e.target.value })} /></label>
+        <label className={vLabel}>Route label<input className={`${input} mt-1`} maxLength={80} placeholder="e.g. North loop" value={t.routeLabel} onChange={(e) => set({ routeLabel: e.target.value })} /></label>
+        <label className={vLabel}>Priority<select className={`${input} mt-1`} value={t.priority} onChange={(e) => set({ priority: e.target.value })}>
+          {PRIORITIES.map((p) => <option key={p} value={p}>{titleCase(p)}</option>)}</select></label>
+        <label className={vLabel}>Actual quantity recorded<input className={`${input} mt-1`} inputMode="decimal" placeholder="Only what was really collected" value={t.actualQuantity} onChange={(e) => set({ actualQuantity: e.target.value })} /></label>
+        <label className={vLabel}>Actual unit<select className={`${input} mt-1`} value={t.actualUnit} onChange={(e) => set({ actualUnit: e.target.value })}>
+          <option value="">—</option>{ACTUAL_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}</select></label>
+        <label className={vLabel}>Collected date<input type="date" className={`${input} mt-1`} value={t.collectedDate} onChange={(e) => set({ collectedDate: e.target.value })} /></label>
+        <label className={vLabel}>Batch {t.status !== "collected" && "(collected only)"}
+          <select className={`${input} mt-1`} disabled={t.status !== "collected"} value={t.status === "collected" ? t.batchId : ""} onChange={(e) => set({ batchId: e.target.value })}>
+            <option value="">No batch</option>
+            {batches.map((b) => <option key={b.id} value={b.id}>{b.code} · {formatDateOnly(b.batchDate)} · {titleCase(b.status)}</option>)}
+          </select>{t.status === "collected" && !batches.length && <span className="mt-1 block">No batches yet — create one in Batches.</span>}</label>
+        <label className={`${vLabel} sm:col-span-2`}>Condition note<input className={`${input} mt-1`} maxLength={500} placeholder="e.g. damp, mixed with cups" value={t.conditionNote} onChange={(e) => set({ conditionNote: e.target.value })} /></label>
+        <label className={`${vLabel} sm:col-span-2 lg:col-span-3`}>Private admin note (never shown to the vendor)
+          <textarea rows={2} className={`${input} mt-1`} maxLength={1000} value={t.adminNote} onChange={(e) => set({ adminNote: e.target.value })} /></label>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button type="submit" className={gold} disabled={busy === `col:${c.id}`}>{busy === `col:${c.id}` ? "Saving…" : "Save collection"}</button>
+        <button type="button" className={ghost} onClick={() => { setCDrafts((m) => { const n = { ...m }; delete n[c.id]; return n; }); setOpenId(""); }}>Close</button>
+      </div>
+    </form>;
+  };
+
+  const collectionCard = (c: VCollection, compact = false) => {
+    const overdue = quickTest.overdue(c);
+    const next = c.status === "new" ? "scheduled" : c.status === "scheduled" ? "collected" : "";
+    return <article key={c.id} className={`${vCard} !p-4 ${overdue ? "!border-[#DC2626]/50" : ""}`}>
+      <div className="flex items-start gap-2.5">
+        <input type="checkbox" className="mt-1 h-4 w-4 shrink-0 accent-[#0B3D2E]"
+          aria-label={`Select collection ${c.reference} for bulk actions`}
+          checked={selected.includes(c.id)}
+          onChange={(e) => setSelected((s) => e.target.checked ? [...s, c.id] : s.filter((x) => x !== c.id))} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-semibold">{c.fullName}</p>
+            {(c.priority === "high" || c.priority === "urgent") && <Pill s={c.priority} />}
+            {overdue && <span className="text-[10px] font-black uppercase tracking-wide text-[#DC2626]">Overdue</span>}
+            <span className="ml-auto"><Pill s={c.status} label={collectionLabel(c.status)} /></span>
+          </div>
+          <p className="mt-0.5 text-xs text-[var(--a-muted)]">
+            <span className="font-semibold text-[var(--a-accent)]">{c.reference}</span> · {c.area} · ready: {c.readyQuantity}
+            {accountOf(c.vendorAccountId) ? ` · ${accountOf(c.vendorAccountId)?.stallName}` : ""}
+          </p>
+          <p className="mt-1.5 text-xs text-[var(--a-muted)]">
+            {c.plannedDate ? <>Planned <b className="text-[var(--a-text)]">{c.plannedDate === today ? "today" : c.plannedDate === tomorrow ? "tomorrow" : formatDateOnly(c.plannedDate)}</b>{c.plannedTime ? ` ${c.plannedTime.slice(0, 5)}` : ""}</> : isActive(c) ? "Unscheduled" : ""}
+            {c.routeLabel ? ` · ${c.routeLabel}` : ""}{isActive(c) ? ` · ${c.assignee || "unassigned"}` : ""}
+            {c.status === "collected" && c.collectedDate ? `${c.plannedDate ? " · " : ""}Collected ${formatDateOnly(c.collectedDate)}` : ""}
+            {c.actualQuantity !== null && c.actualQuantity !== undefined && c.actualUnit ? ` · actual ${fmtQty(Number(c.actualQuantity))} ${c.actualUnit}` : ""}
+            {batchOf(c.batchId) ? ` · batch ${batchOf(c.batchId)?.code}` : ""}
+          </p>
+          {!compact && c.adminNote && <p className="mt-2 line-clamp-2 rounded-lg bg-[var(--a-soft)] px-3 py-2 text-xs text-[var(--a-muted)]"><b>Private:</b> {c.adminNote}</p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button className={ghost} aria-expanded={openId === c.id} onClick={() => { if (openId === c.id) setOpenId(""); else { setLayout("list"); setOpenId(c.id); } }}>
+              {openId === c.id ? "Hide editor" : "Plan / edit"}</button>
+            {next && <button className={ghost} disabled={busy === `col:${c.id}`}
+              onClick={() => next === "collected" ? (setLayout("list"), setOpenId(c.id), setCDrafts((m) => ({ ...m, [c.id]: { ...cDraftOf(c), status: "collected", collectedDate: c.collectedDate ?? today } }))) : quickMove(c, next)}>
+              {next === "collected" ? "Mark collected…" : `→ ${collectionLabel(next)}`}</button>}
+            <a className={ghost} href={telHref(c.phone)} aria-label={`Call ${c.fullName}`}><Phone size={14} aria-hidden /></a>
+          </div>
+          {openId === c.id && collectionEditor(c)}
+        </div>
+      </div>
+    </article>;
+  };
+
+  /* ---- bulk, CSV, printable route sheet ---- */
+  const applyBulk = async () => {
+    const patch: Record<string, string> = {};
+    for (const k of ["status", "plannedDate", "plannedTime", "assignee", "routeLabel", "priority"])
+      if ((bulk[k] ?? "").trim()) patch[k] = bulk[k].trim();
+    if (selected.length > 100) { notify("Bulk actions cover at most 100 collections at a time — clear some of the selection first."); return; }
+    if (!Object.keys(patch).length) { notify("Set at least one bulk field first — blank fields are left unchanged."); return; }
+    if (!confirm(`Apply ${Object.keys(patch).join(", ")} to ${selected.length} selected collection(s)? Blank fields stay as they are.`)) return;
+    if (await run("bulk", { action: "collection:bulk", ids: selected, ...patch }, `${selected.length} collection(s) updated.`)) {
+      setSelected([]); setBulk({});
+    }
+  };
+  const exportCollections = () => downloadCsv("tearx-collections.csv", [
+    ["Reference", "Name", "Phone", "Area", "Ready quantity", "Status", "Priority", "Planned date", "Planned time", "Assignee", "Route", "Collected date", "Actual quantity", "Actual unit", "Condition note", "Batch", "Vendor note", "Private admin note", "Requested"],
+    ...filteredCols.map((c) => [c.reference, c.fullName, c.phone, c.area, c.readyQuantity, collectionLabel(c.status), c.priority, c.plannedDate, c.plannedTime, c.assignee, c.routeLabel, c.collectedDate, c.actualQuantity, c.actualUnit, c.conditionNote, batchOf(c.batchId)?.code ?? "", c.notes, c.adminNote, c.createdAt]),
+  ]);
+  const printRoute = () => {
+    const rows = filteredCols.filter(isActive);
+    if (!rows.length) { notify("No active collections in the current filter to print."); return; }
+    const w = window.open("", "_blank");
+    if (!w) { notify("The print window was blocked by the browser — allow pop-ups for this site and try again. Nothing was printed."); return; }
+    const body = groupBy(rows, (c) => c.plannedDate ?? "Unscheduled")
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([date, list]) => `<h2>${htmlEsc(date === "Unscheduled" ? date : formatDateOnly(date))}</h2>
+        <table><thead><tr><th>Time</th><th>Vendor</th><th>Phone</th><th>Area</th><th>Ready</th><th>Route</th><th>Assignee</th><th>Priority</th><th>Vendor note</th><th>Actual ✓</th></tr></thead>
+        <tbody>${list.map((c) => `<tr><td>${htmlEsc((c.plannedTime ?? "").slice(0, 5))}</td><td><b>${htmlEsc(c.fullName)}</b><br><small>${htmlEsc(c.reference)}</small></td><td>${htmlEsc(c.phone)}</td><td>${htmlEsc(c.area)}</td><td>${htmlEsc(c.readyQuantity)}</td><td>${htmlEsc(c.routeLabel)}</td><td>${htmlEsc(c.assignee)}</td><td>${htmlEsc(titleCase(c.priority || "normal"))}</td><td>${htmlEsc(c.notes)}</td><td class="tick"></td></tr>`).join("")}</tbody></table>`).join("");
+    w.document.write(`<!doctype html><html><head><title>TeaRX route sheet</title><style>
+      body{font-family:system-ui,sans-serif;color:#0C0A09;margin:28px}h1{color:#0B3D2E;margin:0}h2{margin:22px 0 8px;font-size:16px}
+      p{color:#475569;font-size:12px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #D6D3D1;padding:7px;text-align:left;vertical-align:top}
+      th{background:#0B3D2E;color:#fff}.tick{min-width:70px}@media print{body{margin:10mm}}</style></head><body>
+      <h1>TeaRX route sheet</h1><p>Admin copy · printed ${htmlEsc(formatDateOnly(today))} · ${rows.length} active collection(s) in the current filter · private admin notes are deliberately left off this sheet.</p>
+      ${body}</body></html>`);
+    w.document.close(); w.focus(); w.print();
+  };
+
+  /* ---- accounts, signups, shops ---- */
+  const setApproval = (a: VAccount, status: VendorApprovalStatus) => {
+    const ask = status === "approved" ? `Approve ${a.stallName} (${a.fullName}) for the vendor portal?`
+      : status === "rejected" ? `Reject ${a.stallName} (${a.fullName})? Their portal account will be marked rejected.`
+      : `Set ${a.stallName} (${a.fullName}) back to pending?`;
     if (confirm(ask)) run(`approval:${a.id}`, { action: "account:approval", accountId: a.id, status },
       status === "approved" ? "Vendor approved." : status === "rejected" ? "Vendor rejected." : "Vendor set back to pending.");
   };
-  const draftOf = (id: string) => drafts[id] ?? { amount: "", payoutDate: localToday(), period: "", note: "" };
-  const submitPayout = async (a: (typeof accounts)[number]) => {
-    const draft = draftOf(a.id);
-    const amount = draft.amount.trim();
-    if (!/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) {
-      notify("Enter the amount already paid — more than ₹0, at most two decimals."); return;
-    }
-    if (!draft.payoutDate) { notify("Enter the date the payout was made."); return; }
-    if (!confirm(`Record ${formatPayout(Number(amount))} as already paid to ${a.stallName} (${a.fullName}) on ${formatDateOnly(draft.payoutDate)}? This only saves a record — it does not send any money — and there is no edit or delete here.`)) return;
-    if (await run(`payout:${a.id}`, {
-      action: "payout:create", accountId: a.id, amount, payoutDate: draft.payoutDate,
-      period: draft.period.trim() || null, note: draft.note.trim() || null,
-    }, "Payout record saved."))
-      setDrafts((m) => { const next = { ...m }; delete next[a.id]; return next; });
+  const payoutDraftOf = (id: string) => payoutDrafts[id] ?? { amount: "", payoutDate: localToday(), period: "", note: "" };
+  const submitPayout = async (a: VAccount) => {
+    const t = payoutDraftOf(a.id), amount = t.amount.trim();
+    if (!/^\d+(\.\d{1,2})?$/.test(amount) || Number(amount) <= 0) { notify("Enter the amount already paid — more than ₹0, at most two decimals."); return; }
+    if (!t.payoutDate) { notify("Enter the date the payout was made."); return; }
+    if (!confirm(`Record ${formatPayout(Number(amount))} as already paid to ${a.stallName} (${a.fullName}) on ${formatDateOnly(t.payoutDate)}? This only saves a record — it does not send any money — and there is no edit or delete here.`)) return;
+    if (await run(`payout:${a.id}`, { action: "payout:create", accountId: a.id, amount, payoutDate: t.payoutDate, period: t.period.trim() || null, note: t.note.trim() || null }, "Payout record saved."))
+      setPayoutDrafts((m) => { const n = { ...m }; delete n[a.id]; return n; });
   };
-  const pill = (s: string) => s === "approved" ? "bg-[#DCFCE7] text-[#166534]"
-    : s === "rejected" ? "bg-[#FEE2E2] text-[#991B1B]"
-    : s === "pending" || s === "new" ? "bg-[#FEF3C7] text-[#92400E]" : "bg-[var(--a-soft)] text-[var(--a-muted)]";
-  return <>
-    <H title="Vendors" blurb="Vendor portal accounts, chai vendor signups, collection requests and shop enquiries from tearx-vendors.vercel.app, newest first. Phone numbers are never public." />
-    <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Vendor section">
-      {VENDOR_KINDS.map((k) => <button key={k.id} aria-pressed={kind === k.id} onClick={() => { setKind(k.id); setQ(""); }}
-        className={kind === k.id ? selectedChip : ghost}>{k.label} ({v.counts[k.id] ?? 0})
-        {k.id === "accounts" && pendingAccounts > 0 && <span className="ml-2 rounded-full bg-[#A16207] px-2 py-0.5 text-[10px] font-black text-white">{pendingAccounts} pending</span>}
-      </button>)}
-    </div>
-    <input className={`${input} mb-4 max-w-sm`} placeholder="Search name, phone, area or reference…" value={q} onChange={(e) => setQ(e.target.value)} />
-    {total > shownCount && <p className="mb-4 text-xs text-[var(--a-muted)]">Showing the latest {shownCount} of {total}.</p>}
-    {kind === "accounts" ? <>
-      <div className={`${card} mb-4`}>
-        <p className="text-sm text-[var(--a-muted)]">Payouts here are admin-entered records of money <b className="text-[var(--a-text)]">already paid</b> only — recording one does not send money, and there is no balance or formula behind it. TeaRX&rsquo;s 10% is one total pool divided among supplying vendors, not 10% each and not a guaranteed amount for any vendor.</p>
-        {(v.counts.payouts ?? 0) > payouts.length && <p className="mt-2 text-xs text-[var(--a-muted)]">Showing the latest {payouts.length} of {v.counts.payouts} payout records.</p>}
+  const eDraftOf = (id: string, seed: Record<string, string>) => eDrafts[id] ?? seed;
+  const noteFields = (id: string, t: Record<string, string>, seed: Record<string, string>) => {
+    const set = (patch: Record<string, string>) => setEDrafts((m) => ({ ...m, [id]: { ...eDraftOf(id, seed), ...patch } }));
+    return <>
+      <label className={vLabel}>Follow-up date<input type="date" className={`${input} mt-1`} value={t.followUpDate ?? ""} onChange={(e) => set({ followUpDate: e.target.value })} /></label>
+      <label className={`${vLabel} sm:col-span-2`}>Private admin note (never shown to them)
+        <textarea rows={2} className={`${input} mt-1`} maxLength={1000} value={t.adminNote ?? ""} onChange={(e) => set({ adminNote: e.target.value })} /></label>
+    </>;
+  };
+  const dupeWarning = (phone: string) => {
+    const l = dupesOf(phone);
+    return l.length ? <div className="mt-3 rounded-xl border border-[#A16207]/40 bg-[#FEF3C7]/50 p-3 text-xs" role="note">
+      <p className="flex items-center gap-1.5 font-bold"><TriangleAlert size={14} aria-hidden /> Same phone on {l.length} records — check before calling twice</p>
+      <ul className="mt-1 list-disc pl-5 text-[var(--a-muted)]">{l.map((x, i) => <li key={i}>{x}</li>)}</ul></div> : null;
+  };
+  const detailList = (rows: Array<[string, string | null | undefined]>) => (
+    <dl className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+      {rows.filter(([, val]) => val).map(([label, val]) => (
+        <div key={label} className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">{label}</dt><dd className="min-w-0">{val}</dd></div>))}
+    </dl>
+  );
+
+  const accountCard = (a: VAccount) => {
+    const history = payouts.filter((x) => x.vendorAccountId === a.id);
+    const own = cols.filter((c) => c.vendorAccountId === a.id);
+    const t = payoutDraftOf(a.id);
+    const setT = (patch: Partial<typeof t>) => setPayoutDrafts((m) => ({ ...m, [a.id]: { ...payoutDraftOf(a.id), ...patch } }));
+    const seed = { adminNote: a.adminNote ?? "", followUpDate: a.followUpDate ?? "" };
+    const note = eDraftOf(a.id, seed);
+    const open = openId === a.id;
+    return <article key={a.id} className={vCard}>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B3D2E] text-sm font-black text-[#D9A441]" aria-hidden>{(a.stallName || "T").slice(0, 1).toUpperCase()}</span>
+        <div className="min-w-0"><p className="font-semibold">{a.stallName}</p>
+          <p className="text-xs text-[var(--a-muted)]">{a.fullName} · {[a.area, a.city].filter(Boolean).join(", ")} · joined {formatShortDate(a.createdAt)}</p></div>
+        {a.followUpDate && a.followUpDate < today && <span className="text-[10px] font-black uppercase text-[#DC2626]">Follow-up overdue</span>}
+        <span className="ml-auto"><Pill s={a.approvalStatus} /></span>
       </div>
-      <div className="space-y-3">{accountRows.map((a) => {
-        const history = payouts.filter((x) => x.vendorAccountId === a.id);
-        const draft = draftOf(a.id);
-        const setDraft = (patch: Partial<typeof draft>) => setDrafts((m) => ({ ...m, [a.id]: { ...draftOf(a.id), ...patch } }));
-        return <div key={a.id} className={card}>
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="font-semibold text-[var(--a-text)]">{a.stallName}</p>
-            <span className="text-xs text-[var(--a-muted)]">{formatShortDate(a.createdAt)}</span>
-            <span className={`ml-auto rounded-full px-3 py-1 text-[10px] font-black uppercase ${pill(a.approvalStatus)}`}>{a.approvalStatus}</span>
-          </div>
-          <dl className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
-            <div className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">Phone</dt>
-              <dd><a className="font-semibold text-[var(--a-accent)] underline" href={`tel:${a.phone.replace(/[^+\d]/g, "")}`}>{a.phone}</a></dd></div>
-            <div className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">Email</dt>
-              <dd className="min-w-0 truncate"><a className="text-[var(--a-accent)] underline" href={`mailto:${encodeURIComponent(a.email)}`}>{a.email}</a></dd></div>
-            {([["Vendor", a.fullName], ["Area", [a.area, a.city].filter(Boolean).join(", ")], ["Used patti", a.dailyQuantity], ["Collection time", a.collectionTime]] as Array<[string, string | null]>)
-              .filter(([, val]) => val).map(([label, val]) => (
-                <div key={label} className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">{label}</dt><dd className="text-[var(--a-text)]">{val}</dd></div>))}
-          </dl>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {a.approvalStatus !== "approved" && <button className={gold} disabled={busy === `approval:${a.id}`} onClick={() => setApproval(a, "approved")}>Approve</button>}
-            {a.approvalStatus !== "rejected" && <button className={`${ghost} !text-[#DC2626]`} disabled={busy === `approval:${a.id}`} onClick={() => setApproval(a, "rejected")}>Reject</button>}
-            {a.approvalStatus !== "pending" && <button className={ghost} disabled={busy === `approval:${a.id}`} onClick={() => setApproval(a, "pending")}>Set pending</button>}
-            {busy === `approval:${a.id}` && <span className="self-center text-xs text-[var(--a-muted)]">Saving…</span>}
-          </div>
-          {(a.approvalStatus === "approved" || history.length > 0) && <div className="mt-4 border-t border-[var(--a-border)] pt-4">
-            <p className="text-[10px] uppercase tracking-widest text-[var(--a-muted)]">Payout records</p>
-            {history.length ? <ul className="mt-2 space-y-1.5 text-sm">{history.map((x) => (
-              <li key={x.id} className="flex flex-wrap gap-x-3">
-                <b className="text-[var(--a-text)]">{formatPayout(x.amount)}</b>
-                <span className="text-[var(--a-muted)]">{formatDateOnly(x.payoutDate)}</span>
-                {x.period && <span className="text-[var(--a-muted)]">{x.period}</span>}
-                {x.note && <span className="text-[var(--a-muted)]">— {x.note}</span>}
-              </li>))}</ul>
-              : <p className="mt-2 text-sm text-[var(--a-muted)]">No payout recorded for this vendor yet.</p>}
-            {a.approvalStatus === "approved" && <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); submitPayout(a); }}>
-              <label className="text-xs text-[var(--a-muted)]">Amount already paid (₹)
-                <input className={`${input} mt-1`} inputMode="decimal" placeholder="e.g. 250" value={draft.amount}
-                  onChange={(e) => setDraft({ amount: e.target.value })} /></label>
-              <label className="text-xs text-[var(--a-muted)]">Date paid
-                <input type="date" className={`${input} mt-1`} value={draft.payoutDate}
-                  onChange={(e) => setDraft({ payoutDate: e.target.value })} /></label>
-              <label className="text-xs text-[var(--a-muted)]">Period (optional)
-                <input className={`${input} mt-1`} maxLength={80} placeholder="e.g. December 2026" value={draft.period}
-                  onChange={(e) => setDraft({ period: e.target.value })} /></label>
-              <label className="text-xs text-[var(--a-muted)]">Note (optional)
-                <input className={`${input} mt-1`} maxLength={500} value={draft.note}
-                  onChange={(e) => setDraft({ note: e.target.value })} /></label>
-              <div><button type="submit" className={gold} disabled={busy === `payout:${a.id}`}>
-                {busy === `payout:${a.id}` ? "Saving…" : "Record payout already paid"}</button></div>
-            </form>}
-          </div>}
-        </div>;
-      })}
-        {!accountRows.length && <p className="text-[var(--a-muted)]">{q.trim() ? "Nothing matches that search." : VENDOR_KINDS[0].empty}</p>}
+      <p className="mt-2 text-xs text-[var(--a-muted)]">{own.length} collection(s) · {history.length} payout record(s){history.length ? ` · ${formatPayout(history.reduce((s, x) => s + Number(x.amount), 0))} recorded as paid` : ""}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button className={ghost} aria-expanded={open} onClick={() => setOpenId(open ? "" : a.id)}>{open ? "Hide vendor" : "Open vendor"}</button>
+        <a className={ghost} href={telHref(a.phone)} aria-label={`Call ${a.fullName}`}><Phone size={14} aria-hidden />&nbsp;{a.phone}</a>
+        {a.approvalStatus !== "approved" && <button className={gold} disabled={busy === `approval:${a.id}`} onClick={() => setApproval(a, "approved")}>Approve</button>}
+        {a.approvalStatus !== "rejected" && <button className={`${ghost} !text-[#DC2626]`} disabled={busy === `approval:${a.id}`} onClick={() => setApproval(a, "rejected")}>Reject</button>}
+        {a.approvalStatus !== "pending" && <button className={ghost} disabled={busy === `approval:${a.id}`} onClick={() => setApproval(a, "pending")}>Set pending</button>}
       </div>
-    </> : <div className="space-y-3">{rows.map((r) => {
-      const linked = r.vendorAccountId ? accounts.find((a) => a.id === r.vendorAccountId) : undefined;
-      return <div key={r.id} className={card}>
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="font-semibold text-[var(--a-text)]">{r.title}</p>
-          <span className="text-xs font-semibold text-[var(--a-accent)]">{r.reference}</span>
-          <span className="text-xs text-[var(--a-muted)]">{formatShortDate(r.createdAt)}</span>
-          <span className={`ml-auto rounded-full px-3 py-1 text-[10px] font-black uppercase ${pill(r.status)}`}>{kind === "collections" ? collectionLabel(r.status) : r.status}</span>
-        </div>
-        <dl className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
-          <div className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">Phone</dt>
-            <dd><a className="font-semibold text-[var(--a-accent)] underline" href={`tel:${r.phone.replace(/[^+\d]/g, "")}`}>{r.phone}</a></dd></div>
-          {r.email && <div className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">Email</dt>
-            <dd className="min-w-0 truncate"><a className="text-[var(--a-accent)] underline" href={`mailto:${encodeURIComponent(r.email)}`}>{r.email}</a></dd></div>}
-          {r.details.filter(([, val]) => val).map(([label, val]) => (
-            <div key={label} className="flex gap-2"><dt className="shrink-0 text-[var(--a-muted)]">{label}</dt><dd className="text-[var(--a-text)]">{val}</dd></div>))}
-        </dl>
-        {r.note && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-[var(--a-soft)] p-3 text-sm text-[var(--a-text)]">{r.note}</p>}
-        {kind === "collections" && <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-[var(--a-border)] pt-4">
-          <label className="text-xs text-[var(--a-muted)]">Collection status
-            <select className={`${input} mt-1 w-48`} value={r.status} disabled={busy === `collection:${r.id}`}
-              onChange={(e) => { if (e.target.value !== r.status)
-                run(`collection:${r.id}`, { action: "collection:status", collectionId: r.id, status: e.target.value },
-                  `Collection marked ${collectionLabel(e.target.value)}.`); }}>
-              {!(r.status in COLLECTION_LABELS) && <option value={r.status}>{collectionLabel(r.status)}</option>}
-              {(Object.keys(COLLECTION_LABELS) as CollectionStatus[]).map((x) => <option key={x} value={x}>{COLLECTION_LABELS[x]}</option>)}
-            </select></label>
-          <p className="pb-2.5 text-xs text-[var(--a-muted)]">
-            {busy === `collection:${r.id}` ? "Saving…"
-              : r.vendorAccountId ? `Portal request${linked ? ` · ${linked.stallName}` : ""}` : "Public form request"}
-          </p>
+      {open && <div className="mt-4 border-t border-[var(--a-border)] pt-4">
+        {detailList([["Email", a.email], ["Used patti", a.dailyQuantity], ["Collection time", a.collectionTime], ["Follow-up", a.followUpDate ? formatDateOnly(a.followUpDate) : null]])}
+        <a className="mt-2 inline-block text-xs font-semibold text-[var(--a-accent)] underline" href={`mailto:${encodeURIComponent(a.email)}`}>Email {a.email}</a>
+        {dupeWarning(a.phone)}
+        <h3 className={`${vEyebrow} mt-5`}>Their collections</h3>
+        {own.length ? <ul className="mt-2 space-y-1.5 text-sm">{own.map((c) => (
+          <li key={c.id} className="flex flex-wrap items-center gap-2">
+            <button className="font-semibold text-[var(--a-accent)] underline" onClick={() => goCollection(c.id)}>{c.reference}</button>
+            <Pill s={c.status} label={collectionLabel(c.status)} />
+            <span className="text-xs text-[var(--a-muted)]">{c.area} · {c.readyQuantity}
+              {c.plannedDate ? ` · planned ${formatDateOnly(c.plannedDate)}` : ""}
+              {c.actualQuantity !== null && c.actualQuantity !== undefined && c.actualUnit ? ` · actual ${fmtQty(Number(c.actualQuantity))} ${c.actualUnit}` : ""}</span>
+          </li>))}</ul>
+          : <p className="mt-2 text-sm text-[var(--a-muted)]">No portal collections from this vendor yet.</p>}
+        <form className="mt-5 grid gap-3 sm:grid-cols-3" aria-label={`Private note for ${a.stallName}`}
+          onSubmit={async (e) => { e.preventDefault();
+            if (await run(`note:${a.id}`, { action: "account:note", accountId: a.id, adminNote: (note.adminNote ?? "").trim() || null, followUpDate: note.followUpDate || null }, "Private note saved."))
+              setEDrafts((m) => { const n = { ...m }; delete n[a.id]; return n; }); }}>
+          {noteFields(a.id, note, seed)}
+          <div className="sm:col-span-3"><button type="submit" className={ghost} disabled={busy === `note:${a.id}`}>{busy === `note:${a.id}` ? "Saving…" : "Save private note & follow-up"}</button></div>
+        </form>
+        {(a.approvalStatus === "approved" || history.length > 0) && <div className="mt-5 border-t border-[var(--a-border)] pt-4">
+          <h3 className={vEyebrow}>Payout records — admin-entered, already paid only</h3>
+          {history.length ? <ul className="mt-2 space-y-1.5 text-sm">{history.map((x) => (
+            <li key={x.id} className="flex flex-wrap gap-x-3"><b>{formatPayout(x.amount)}</b>
+              <span className="text-[var(--a-muted)]">{formatDateOnly(x.payoutDate)}</span>
+              {x.period && <span className="text-[var(--a-muted)]">{x.period}</span>}
+              {x.note && <span className="text-[var(--a-muted)]">— {x.note}</span>}</li>))}</ul>
+            : <p className="mt-2 text-sm text-[var(--a-muted)]">No payout recorded for this vendor yet.</p>}
+          {a.approvalStatus === "approved" && <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); submitPayout(a); }}>
+            <label className={vLabel}>Amount already paid (₹)<input className={`${input} mt-1`} inputMode="decimal" placeholder="e.g. 250" value={t.amount} onChange={(e) => setT({ amount: e.target.value })} /></label>
+            <label className={vLabel}>Date paid<input type="date" className={`${input} mt-1`} value={t.payoutDate} onChange={(e) => setT({ payoutDate: e.target.value })} /></label>
+            <label className={vLabel}>Period (optional)<input className={`${input} mt-1`} maxLength={80} placeholder="e.g. December 2026" value={t.period} onChange={(e) => setT({ period: e.target.value })} /></label>
+            <label className={vLabel}>Note (optional)<input className={`${input} mt-1`} maxLength={500} value={t.note} onChange={(e) => setT({ note: e.target.value })} /></label>
+            <div><button type="submit" className={gold} disabled={busy === `payout:${a.id}`}>{busy === `payout:${a.id}` ? "Saving…" : "Record payout already paid"}</button></div>
+          </form>}
         </div>}
-      </div>;
-    })}
-      {!rows.length && <p className="text-[var(--a-muted)]">{q.trim() ? "Nothing matches that search." : VENDOR_KINDS.find((k) => k.id === kind)?.empty}</p>}
-    </div>}
-  </>;
+      </div>}
+    </article>;
+  };
+
+  const entityCard = (kind: "signup" | "retailer", r: VSignup | VRetailer) => {
+    const isShop = kind === "retailer";
+    const s = r as VSignup, shop = r as VRetailer;
+    const statuses = isShop ? SHOP_STATUSES : SIGNUP_STATUSES;
+    const seed = { status: r.status, adminNote: r.adminNote ?? "", followUpDate: r.followUpDate ?? "" };
+    const t = eDraftOf(r.id, seed);
+    const set = (patch: Record<string, string>) => setEDrafts((m) => ({ ...m, [r.id]: { ...eDraftOf(r.id, seed), ...patch } }));
+    return <article key={r.id} className={vCard}>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="font-semibold">{isShop ? shop.businessName : s.stallName}</p>
+        <span className="text-xs font-semibold text-[var(--a-accent)]">{r.reference}</span>
+        <span className="text-xs text-[var(--a-muted)]">{formatShortDate(r.createdAt)}</span>
+        {r.followUpDate && r.followUpDate < today && r.status !== "closed" && <span className="text-[10px] font-black uppercase text-[#DC2626]">Follow-up overdue</span>}
+        <span className="ml-auto"><Pill s={r.status} /></span>
+      </div>
+      {detailList(isShop
+        ? [["Contact", shop.fullName], ["Type", shop.businessType], ["Area", shop.area], ["Email", shop.email]]
+        : [["Vendor", s.fullName], ["Area", [s.area, s.city].filter(Boolean).join(", ")], ["Used patti", s.dailyQuantity], ["Collection time", s.collectionTime]])}
+      {isShop && shop.interest && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-[var(--a-soft)] p-3 text-sm">{shop.interest}</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <a className={ghost} href={telHref(r.phone)} aria-label={`Call ${r.fullName}`}><Phone size={14} aria-hidden />&nbsp;{r.phone}</a>
+        <a className={ghost} href={mapHref(r.area)} target="_blank" rel="noreferrer" aria-label={`Search Maps for the area ${r.area} only`}><MapPin size={14} aria-hidden />&nbsp;Map: area search</a>
+      </div>
+      {dupeWarning(r.phone)}
+      <form className="mt-4 grid gap-3 border-t border-[var(--a-border)] pt-4 sm:grid-cols-3"
+        aria-label={`Controls for ${r.reference}`}
+        onSubmit={async (e) => { e.preventDefault();
+          if (await run(`entity:${r.id}`, { action: "entity:control", kind, id: r.id, status: t.status, adminNote: (t.adminNote ?? "").trim() || null, followUpDate: t.followUpDate || null }, isShop ? "Shop saved." : "Signup saved."))
+            setEDrafts((m) => { const n = { ...m }; delete n[r.id]; return n; }); }}>
+        <label className={vLabel}>Status<select className={`${input} mt-1`} value={t.status} onChange={(e) => set({ status: e.target.value })}>
+          {!statuses.includes(t.status) && <option value={t.status}>{titleCase(t.status)}</option>}
+          {statuses.map((x) => <option key={x} value={x}>{titleCase(x)}</option>)}</select></label>
+        {noteFields(r.id, t, seed)}
+        <div className="sm:col-span-3"><button type="submit" className={ghost} disabled={busy === `entity:${r.id}`}>{busy === `entity:${r.id}` ? "Saving…" : "Save status, note & follow-up"}</button></div>
+      </form>
+    </article>;
+  };
+
+  /* ---- chrome + views ---- */
+  const VIEWS: Array<{ id: VendorView; label: string; n?: number }> = [
+    { id: "overview", label: "Overview" }, { id: "collections", label: "Collections", n: v.counts.collections },
+    { id: "route", label: "Route board" }, { id: "agenda", label: "Agenda" },
+    { id: "accounts", label: "Accounts", n: v.counts.accounts }, { id: "signups", label: "Signups", n: v.counts.signups },
+    { id: "shops", label: "Shops", n: v.counts.retailers }, { id: "batches", label: "Batches", n: v.counts.batches ?? batches.length },
+    { id: "activity", label: "Activity", n: v.counts.audit ?? audit.length },
+  ];
+  const QUICKS: Array<{ id: Quick; label: string }> = [
+    { id: "all", label: "All" }, { id: "new", label: "New" }, { id: "today", label: "Today" },
+    { id: "tomorrow", label: "Tomorrow" }, { id: "overdue", label: "Overdue" },
+    { id: "unassigned", label: "Unassigned" }, { id: "unscheduled", label: "Unscheduled" },
+    { id: "high", label: "High priority" }, { id: "week", label: "Collected this week" }, { id: "collected", label: "Collected" },
+  ];
+  const kpi = (label: string, value: string, sub: string, onClick: () => void, hot = false) => (
+    <button key={label} onClick={onClick} aria-label={`${label}: ${value}. ${sub}`}
+      className={`${vCard} group text-left transition hover:-translate-y-0.5 hover:border-[#176B52]/50 motion-reduce:transform-none motion-reduce:transition-none ${hot ? "!border-[#DC2626]/50" : ""}`}>
+      <p className={vEyebrow}>{label}</p>
+      <p className={`mt-1.5 text-3xl font-black tracking-tight ${hot ? "text-[#DC2626]" : ""}`}>{value}</p>
+      <p className="mt-1 text-xs leading-relaxed text-[var(--a-muted)]">{sub}</p>
+      <p className="mt-2 text-[11px] font-bold text-[var(--a-accent)]">Open →</p>
+    </button>
+  );
+  const empty = (text: string) => <div className={`${vCard} text-center`}><Leaf size={22} className="mx-auto text-[#176B52]" aria-hidden />
+    <p className="mt-2 text-sm text-[var(--a-muted)]">{needle || quick !== "all" ? "Nothing matches the current search and filter." : text}</p></div>;
+  const csvButton = (n: number, fn: () => void) => (
+    <button className={ghost} disabled={!n} onClick={fn}><Download size={14} aria-hidden />&nbsp;CSV ({n})</button>
+  );
+
+  return <div>
+    <datalist id="tearx-admin-names">{adminNames.map((n) => <option key={n} value={n} />)}</datalist>
+    <header className="relative mb-5 overflow-hidden rounded-3xl bg-[#0B3D2E] p-6 text-white shadow-[0_24px_48px_-28px_rgba(11,61,46,0.8)] sm:p-7">
+      <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[#176B52]/70 blur-2xl" />
+      <div aria-hidden className="pointer-events-none absolute -bottom-28 right-40 h-44 w-44 rounded-full bg-[#D9A441]/25 blur-2xl" />
+      <div className="relative flex flex-wrap items-start gap-4">
+        <div className="min-w-56 flex-1">
+          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#D9A441]">TeaRX · vendor operations</p>
+          <h1 className="mt-1.5 text-2xl font-black tracking-tight sm:text-3xl">Chai patti, planned properly.</h1>
+          <p className="mt-2 max-w-xl text-sm leading-relaxed text-emerald-50/80">
+            Approvals, collections, routes, batches and follow-ups from tearx-vendors.vercel.app.
+            Every number is a real loaded row — no tracking, no estimates dressed as facts.
+          </p>
+        </div>
+        <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur">
+          <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-100/70">Today · {formatDateOnly(today)}</p>
+          <p className="mt-1 text-sm font-semibold">{countQ("today")} planned · {countQ("overdue")} overdue · {pendingAccounts} awaiting approval</p>
+        </div>
+      </div>
+    </header>
+
+    <div className="mb-4 flex flex-wrap items-center gap-2">
+      <label className="relative min-w-52 flex-1 sm:max-w-sm">
+        <span className="sr-only">Search vendors by name, stall, phone, reference, area, route or assignee</span>
+        <Search size={16} className="absolute left-3 top-3.5 text-[var(--a-muted)]" aria-hidden />
+        <input className={`${input} !rounded-xl pl-9`} placeholder="Name, stall, phone, reference, area…" value={q} onChange={(e) => { setQ(e.target.value); if (e.target.value && view === "overview") setView("collections"); }} />
+      </label>
+      {(q || quick !== "all") && <button className={ghost} onClick={() => { setQ(""); setQuick("all"); setAccountFilter("all"); }}>Clear</button>}
+      <button className={`${ghost} ml-auto`} disabled={refreshing} onClick={retry} aria-label="Refresh vendor data">
+        <RefreshCw size={14} className={refreshing ? "animate-spin motion-reduce:animate-none" : ""} aria-hidden />&nbsp;{refreshing ? "Refreshing…" : "Refresh"}</button>
+    </div>
+    <nav className="mb-5 flex gap-1.5 overflow-x-auto rounded-2xl border border-[var(--a-border)] bg-[var(--a-card)]/80 p-1.5 backdrop-blur" aria-label="Vendor operations views">
+      {VIEWS.map((t) => <button key={t.id} aria-pressed={view === t.id} onClick={() => setView(t.id)}
+        className={`min-h-11 shrink-0 cursor-pointer whitespace-nowrap rounded-xl px-3.5 text-xs font-bold transition motion-reduce:transition-none ${view === t.id ? "bg-[#0B3D2E] text-white shadow" : "text-[var(--a-muted)] hover:bg-[var(--a-soft)] hover:text-[var(--a-text)]"}`}>
+        {t.label}{t.n !== undefined ? ` (${t.n})` : ""}
+        {t.id === "accounts" && pendingAccounts > 0 && <span className="ml-1.5 rounded-full bg-[#D9A441] px-1.5 py-0.5 text-[10px] font-black text-[#0B3D2E]">{pendingAccounts}</span>}
+      </button>)}
+    </nav>
+    {truncated.length > 0 && <p className="mb-4 rounded-xl border border-[#A16207]/40 bg-[#FEF3C7]/40 px-4 py-2.5 text-xs">
+      Counts below cover the loaded rows only — {truncated.map(([l, total, shown]) => `${l}: latest ${shown} of ${total}`).join(" · ")}.</p>}
+
+    {view === "overview" && <>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {kpi("Pending approvals", String(pendingAccounts), "Portal accounts waiting on you", () => { setAccountFilter("pending"); go("accounts"); }, pendingAccounts > 0)}
+        {kpi("New collections", String(countQ("new")), "Requested, not yet confirmed", () => go("collections", "new"))}
+        {kpi("Planned today", String(countQ("today")), `Tomorrow: ${countQ("tomorrow")} · active plans only`, () => go("route", "today"))}
+        {kpi("Overdue plans", String(countQ("overdue")), "Planned before today, still active", () => go("collections", "overdue"), countQ("overdue") > 0)}
+        {kpi("Unassigned", String(countQ("unassigned")), "Active, nobody named to collect", () => go("collections", "unassigned"))}
+        {kpi("Unscheduled", String(countQ("unscheduled")), "Active, no planned date yet", () => go("collections", "unscheduled"))}
+        {kpi("Collected this week", String(countQ("week")), `By collected date · ${formatDateOnly(week.start)} – ${formatDateOnly(week.end)}`, () => go("collections", "week"))}
+        {kpi("New shops", String(v.retailers.filter((r) => r.status === "new").length), "Shop enquiries not yet contacted", () => go("shops"))}
+        {kpi("Overdue follow-ups", String(overdueFollowUps), "Accounts, signups and shops past their date", () => go("agenda"), overdueFollowUps > 0)}
+        {kpi("Payouts recorded", formatPayout(payoutTotal), "Admin-entered records of money already paid only — no balance, no formula", () => go("accounts"))}
+        {kpi("Actual collected", actual.length ? actual.map(([u, n]) => `${fmtQty(n)} ${u}`).join(" · ") : "—",
+          "Recorded actuals by their own unit, never converted", () => go("collections", "collected"))}
+        {kpi("Batches", String(batches.length), batches.length ? `${batches.filter((b) => b.status !== "closed").length} not closed` : "No production batches yet", () => go("batches"))}
+      </div>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <section className={vCard} aria-label="Needs attention">
+          <h2 className="font-bold">Needs attention</h2>
+          <p className="mb-3 text-xs text-[var(--a-muted)]">Overdue and high-priority active collections, soonest first.</p>
+          <div className="space-y-2">
+            {sortCols(cols.filter((c) => quickTest.overdue(c) || quickTest.high(c))).slice(0, 6).map((c) => (
+              <button key={c.id} onClick={() => goCollection(c.id)} className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-[var(--a-border)] px-3.5 py-3 text-left text-sm transition hover:bg-[var(--a-soft)] motion-reduce:transition-none">
+                <b>{c.fullName}</b><span className="text-xs text-[var(--a-muted)]">{c.area} · {c.plannedDate ? formatDateOnly(c.plannedDate) : "unscheduled"} · {c.assignee || "unassigned"}</span>
+                <span className="ml-auto flex gap-1.5">{quickTest.overdue(c) && <span className="text-[10px] font-black uppercase text-[#DC2626]">Overdue</span>}<Pill s={c.priority || "normal"} /></span>
+              </button>))}
+            {!cols.some((c) => quickTest.overdue(c) || quickTest.high(c)) && <p className="text-sm text-[var(--a-muted)]">Nothing overdue or high priority. Calm chai.</p>}
+          </div>
+        </section>
+        <section className={vCard} aria-label="Today and tomorrow">
+          <h2 className="font-bold">Today &amp; tomorrow</h2>
+          <p className="mb-3 text-xs text-[var(--a-muted)]">Active planned collections. Plans are plans — nothing here is live tracking.</p>
+          <div className="space-y-2">
+            {sortCols(cols.filter((c) => quickTest.today(c) || quickTest.tomorrow(c))).slice(0, 6).map((c) => (
+              <button key={c.id} onClick={() => goCollection(c.id)} className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-[var(--a-border)] px-3.5 py-3 text-left text-sm transition hover:bg-[var(--a-soft)] motion-reduce:transition-none">
+                <CalendarDays size={15} className="text-[#176B52]" aria-hidden /><b>{c.fullName}</b>
+                <span className="text-xs text-[var(--a-muted)]">{c.plannedDate === today ? "Today" : "Tomorrow"}{c.plannedTime ? ` ${c.plannedTime.slice(0, 5)}` : ""} · {c.routeLabel || c.area} · {c.assignee || "unassigned"}</span>
+              </button>))}
+            {!cols.some((c) => quickTest.today(c) || quickTest.tomorrow(c)) && <p className="text-sm text-[var(--a-muted)]">Nothing planned for today or tomorrow yet.</p>}
+          </div>
+          <p className="mt-4 border-t border-[var(--a-border)] pt-3 text-xs leading-relaxed text-[var(--a-muted)]">
+            TeaRX&rsquo;s 10% is one total pool divided among supplying vendors — not 10% each, and not a guaranteed amount.
+            Payout entries only record money already paid.
+          </p>
+        </section>
+      </div>
+    </>}
+
+    {(view === "collections" || view === "route") && (
+      <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Collection quick filters">
+        {QUICKS.map((t) => <button key={t.id} aria-pressed={quick === t.id} onClick={() => setQuick(t.id)}
+          className={quick === t.id ? `${selectedChip} !rounded-full` : `${ghost} !rounded-full`}>
+          {t.label}{t.id !== "all" ? ` (${countQ(t.id)})` : ""}</button>)}
+      </div>
+    )}
+
+    {view === "collections" && <>
+      <div className="mb-4 flex flex-wrap items-end gap-2">
+        <div className="flex rounded-xl border border-[var(--a-border)] bg-[var(--a-soft)] p-1" role="group" aria-label="Collections layout">
+          {(["pipeline", "list"] as const).map((l) => <button key={l} aria-pressed={layout === l} onClick={() => setLayout(l)}
+            className={`min-h-9 cursor-pointer rounded-lg px-3.5 text-xs font-bold capitalize ${layout === l ? "bg-[#0B3D2E] text-white" : "text-[var(--a-muted)]"}`}>{l}</button>)}
+        </div>
+        <label className={vLabel}>Sort<select className={`${input} mt-1 w-44`} value={sort} onChange={(e) => setSort(e.target.value)}>
+          <option value="planned">Planned date &amp; time</option><option value="priority">Priority</option>
+          <option value="area">Area</option><option value="newest">Newest request</option><option value="oldest">Oldest request</option>
+        </select></label>
+        <span className="ml-auto flex flex-wrap gap-2">
+          {csvButton(filteredCols.length, exportCollections)}
+          <button className={ghost} onClick={printRoute}><Printer size={14} aria-hidden />&nbsp;Print route sheet</button>
+        </span>
+      </div>
+      {selected.length > 0 && <section className="mb-4 rounded-2xl border border-[#176B52]/40 bg-[#0B3D2E] p-4 text-white" aria-label="Bulk actions">
+        <div className="flex flex-wrap items-center gap-2">
+          <b className="text-sm">{selected.length} selected</b>
+          <span className="text-xs text-emerald-100/70">Only fields you set are changed; blank means leave as is (bulk cannot clear a field).</span>
+          <button className="ml-auto min-h-9 cursor-pointer rounded-lg border border-white/25 px-3 text-xs font-bold" onClick={() => { setSelected([]); setBulk({}); }}>Clear selection</button>
+        </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {([["status", "Status"], ["priority", "Priority"]] as const).map(([k, label]) => (
+            <label key={k} className="text-xs text-emerald-100/80">{label}
+              <select className={`${input} mt-1`} value={bulk[k] ?? ""} onChange={(e) => setBulk((m) => ({ ...m, [k]: e.target.value }))}>
+                <option value="">Leave unchanged</option>
+                {k === "status" ? COLLECTION_STATUSES.map((s) => <option key={s} value={s}>{COLLECTION_LABELS[s]}</option>)
+                  : PRIORITIES.map((p) => <option key={p} value={p}>{titleCase(p)}</option>)}
+              </select></label>))}
+          <label className="text-xs text-emerald-100/80">Planned date<input type="date" className={`${input} mt-1`} value={bulk.plannedDate ?? ""} onChange={(e) => setBulk((m) => ({ ...m, plannedDate: e.target.value }))} /></label>
+          <label className="text-xs text-emerald-100/80">Planned time<input type="time" className={`${input} mt-1`} value={bulk.plannedTime ?? ""} onChange={(e) => setBulk((m) => ({ ...m, plannedTime: e.target.value }))} /></label>
+          <label className="text-xs text-emerald-100/80">Assignee<input className={`${input} mt-1`} list="tearx-admin-names" maxLength={80} value={bulk.assignee ?? ""} onChange={(e) => setBulk((m) => ({ ...m, assignee: e.target.value }))} /></label>
+          <label className="text-xs text-emerald-100/80">Route label<input className={`${input} mt-1`} maxLength={80} value={bulk.routeLabel ?? ""} onChange={(e) => setBulk((m) => ({ ...m, routeLabel: e.target.value }))} /></label>
+        </div>
+        <button className="mt-3 inline-flex min-h-11 cursor-pointer items-center rounded-lg bg-[#D9A441] px-5 text-sm font-black text-[#0B3D2E] disabled:opacity-50"
+          disabled={busy === "bulk"} onClick={applyBulk}>{busy === "bulk" ? "Applying…" : `Apply to ${selected.length}`}</button>
+      </section>}
+      {!filteredCols.length ? empty("No collection requests yet.")
+        : layout === "list" ? <div className="space-y-3">{filteredCols.map((c) => collectionCard(c))}</div>
+        : <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {COLLECTION_STATUSES.map((s) => {
+              const list = filteredCols.filter((c) => c.status === s);
+              return <section key={s} aria-label={`${COLLECTION_LABELS[s]} collections`}
+                className="rounded-2xl border border-[var(--a-border)] bg-[var(--a-soft)]/70 p-3">
+                <h2 className="flex items-center gap-2 px-1 pb-3 text-sm font-black">
+                  <span className={`h-2 w-2 rounded-full ${s === "collected" ? "bg-[#176B52]" : s === "new" ? "bg-[#D9A441]" : s === "scheduled" ? "bg-[#0B3D2E]" : "bg-[var(--a-muted)]"}`} aria-hidden />
+                  {COLLECTION_LABELS[s]}<span className="ml-auto rounded-full bg-[var(--a-card)] px-2 py-0.5 text-[11px]">{list.length}</span></h2>
+                <div className="space-y-2.5">{list.map((c) => collectionCard(c, true))}
+                  {!list.length && <p className="px-1 pb-2 text-xs text-[var(--a-muted)]">None here.</p>}</div>
+              </section>;
+            })}
+            {filteredCols.some((c) => !COLLECTION_STATUSES.includes(c.status as CollectionStatus)) && (
+              <section aria-label="Other status collections" className="rounded-2xl border border-[var(--a-border)] bg-[var(--a-soft)]/70 p-3">
+                <h2 className="px-1 pb-3 text-sm font-black">Other status</h2>
+                <div className="space-y-2.5">{filteredCols.filter((c) => !COLLECTION_STATUSES.includes(c.status as CollectionStatus)).map((c) => collectionCard(c, true))}</div>
+              </section>)}
+          </div>}
+    </>}
+
+    {view === "route" && <>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <p className="text-sm text-[var(--a-muted)]"><Route size={15} className="mr-1 inline text-[#176B52]" aria-hidden />
+          Active collections by planned date, then route or area, then assignee. A plan board — not GPS.</p>
+        <span className="ml-auto flex gap-2">{csvButton(filteredCols.length, exportCollections)}
+          <button className={ghost} onClick={printRoute}><Printer size={14} aria-hidden />&nbsp;Print route sheet</button></span>
+      </div>
+      {!filteredCols.filter(isActive).length ? empty("No active collections to route yet.")
+        : <div className="space-y-4">
+          {groupBy(filteredCols.filter(isActive), (c) => c.plannedDate ?? "")
+            .sort((a, b) => (a[0] || "9999").localeCompare(b[0] || "9999"))
+            .map(([date, dayRows]) => (
+              <section key={date || "unscheduled"} className={vCard} aria-label={date ? `Route for ${formatDateOnly(date)}` : "Unscheduled collections"}>
+                <h2 className="flex flex-wrap items-center gap-2 font-black">
+                  {date ? (date === today ? "Today" : date === tomorrow ? "Tomorrow" : formatDateOnly(date)) : "Unscheduled"}
+                  {date && date < today && <span className="text-[10px] font-black uppercase text-[#DC2626]">Overdue</span>}
+                  <span className="text-xs font-semibold text-[var(--a-muted)]">{dayRows.length} stop(s) · {dayRows.filter((c) => !c.assignee).length} unassigned</span>
+                </h2>
+                {groupBy(dayRows, (c) => c.routeLabel || c.area || "No area").map(([route, routeRows]) => (
+                  <div key={route} className="mt-4">
+                    <h3 className="text-sm font-bold text-[#176B52]">{route}</h3>
+                    {groupBy(routeRows, (c) => c.assignee || "Unassigned").map(([who, rows]) => (
+                      <div key={who} className="mt-2">
+                        <p className={`${vEyebrow} ${who === "Unassigned" ? "!text-[#A16207]" : ""}`}>{who}</p>
+                        <ul className="mt-1.5 divide-y divide-[var(--a-border)]">
+                          {rows.map((c) => <li key={c.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
+                            <span className="w-12 shrink-0 font-mono text-xs text-[var(--a-muted)]">{(c.plannedTime ?? "").slice(0, 5) || "—"}</span>
+                            <b>{c.fullName}</b>
+                            <span className="text-xs text-[var(--a-muted)]">{c.area} · {c.readyQuantity} · {c.reference}</span>
+                            {(c.priority === "high" || c.priority === "urgent") && <Pill s={c.priority} />}
+                            <span className="ml-auto flex gap-1.5">
+                              <a className={ghost} href={telHref(c.phone)} aria-label={`Call ${c.fullName}`}><Phone size={14} aria-hidden /></a>
+                              <a className={ghost} href={mapHref(c.area)} target="_blank" rel="noreferrer" aria-label={`Search Maps for the area ${c.area} only`}><MapPin size={14} aria-hidden /></a>
+                              <button className={ghost} onClick={() => goCollection(c.id)}>Edit</button>
+                            </span>
+                          </li>)}
+                        </ul>
+                      </div>))}
+                  </div>))}
+              </section>))}
+        </div>}
+    </>}
+
+    {view === "agenda" && (() => {
+      const shownFollowUps = followUps.filter((f) => hit(f.label, f.kind));
+      const dates = [...new Set([
+        ...searchedCols.filter((c) => isActive(c) && c.plannedDate).map((c) => c.plannedDate as string),
+        ...shownFollowUps.map((f) => f.date),
+      ])].sort();
+      return !dates.length ? empty("Nothing planned and no follow-ups set yet.")
+        : <div className="space-y-3">{dates.map((date) => (
+          <section key={date} className={`${vCard} flex gap-4 ${date === today ? "!border-[#176B52]/60" : ""}`} aria-label={`Agenda ${formatDateOnly(date)}`}>
+            <div className="w-16 shrink-0 text-center">
+              <p className={`rounded-2xl px-2 py-2.5 ${date === today ? "bg-[#0B3D2E] text-white" : "bg-[var(--a-soft)]"}`}>
+                <span className="block text-xl font-black leading-none">{Number(date.slice(8, 10))}</span>
+                <span className="mt-1 block text-[10px] font-bold uppercase tracking-widest">{formatDateOnly(date).split(" ")[1]}</span>
+              </p>
+              <p className="mt-1.5 text-[10px] font-bold uppercase text-[var(--a-muted)]">
+                {date === today ? "Today" : date === tomorrow ? "Tomorrow" : date < today ? "Past" : formatDateOnly(date).split(" ")[2]}</p>
+            </div>
+            <div className="min-w-0 flex-1 space-y-2">
+              {searchedCols.filter((c) => isActive(c) && c.plannedDate === date).map((c) => (
+                <button key={c.id} onClick={() => goCollection(c.id)} className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-[var(--a-border)] px-3.5 py-2.5 text-left text-sm hover:bg-[var(--a-soft)]">
+                  <Truck size={15} className="text-[#176B52]" aria-hidden /><b>{c.fullName}</b>
+                  <span className="text-xs text-[var(--a-muted)]">{(c.plannedTime ?? "").slice(0, 5)} {c.routeLabel || c.area} · {c.assignee || "unassigned"}</span>
+                  {date < today && <span className="ml-auto text-[10px] font-black uppercase text-[#DC2626]">Overdue</span>}
+                </button>))}
+              {shownFollowUps.filter((f) => f.date === date).map((f) => (
+                <button key={`${f.kind}-${f.id}`} onClick={() => { setOpenId(f.id); setView(f.view); }}
+                  className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#A16207]/50 px-3.5 py-2.5 text-left text-sm hover:bg-[var(--a-soft)]">
+                  <ClipboardList size={15} className="text-[#A16207]" aria-hidden /><span>Follow up · <b>{f.label}</b></span>
+                  <span className="text-xs text-[var(--a-muted)]">{f.kind}</span>
+                  {date < today && <span className="ml-auto text-[10px] font-black uppercase text-[#DC2626]">Overdue</span>}
+                </button>))}
+            </div>
+          </section>))}</div>;
+    })()}
+
+    {view === "accounts" && <>
+      <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Account approval filter">
+        {["all", "pending", "approved", "rejected"].map((s) => (
+          <button key={s} aria-pressed={accountFilter === s} onClick={() => setAccountFilter(s)}
+            className={accountFilter === s ? `${selectedChip} !rounded-full` : `${ghost} !rounded-full`}>
+            {titleCase(s)} ({s === "all" ? accounts.length : accounts.filter((a) => a.approvalStatus === s).length})</button>))}
+        <span className="ml-auto">{csvButton(filteredAccounts.length, () => downloadCsv("tearx-vendor-accounts.csv", [
+          ["Stall", "Name", "Phone", "Email", "Area", "City", "Used patti", "Collection time", "Approval", "Follow-up", "Private admin note", "Joined"],
+          ...filteredAccounts.map((a) => [a.stallName, a.fullName, a.phone, a.email, a.area, a.city, a.dailyQuantity, a.collectionTime, a.approvalStatus, a.followUpDate, a.adminNote, a.createdAt]),
+        ]))}</span>
+      </div>
+      <p className={`${vCard} mb-4 text-sm leading-relaxed text-[var(--a-muted)]`}>
+        Payouts are admin-entered records of money <b className="text-[var(--a-text)]">already paid</b> only — recording one does not send money,
+        and there is no balance or formula behind it. TeaRX&rsquo;s 10% is one total pool divided among supplying vendors, not 10% each.
+      </p>
+      <div className="space-y-3">{filteredAccounts.map(accountCard)}
+        {!filteredAccounts.length && empty("No vendor portal accounts yet.")}</div>
+    </>}
+
+    {view === "signups" && <>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <p className="text-sm text-[var(--a-muted)]">{SIGNUP_STATUSES.map((s) => `${titleCase(s)} ${v.signups.filter((x) => x.status === s).length}`).join(" · ")}</p>
+        <span className="ml-auto">{csvButton(filteredSignups.length, () => downloadCsv("tearx-vendor-signups.csv", [
+          ["Reference", "Stall", "Name", "Phone", "Area", "City", "Used patti", "Collection time", "Status", "Follow-up", "Private admin note", "Joined"],
+          ...filteredSignups.map((s) => [s.reference, s.stallName, s.fullName, s.phone, s.area, s.city, s.dailyQuantity, s.collectionTime, s.status, s.followUpDate, s.adminNote, s.createdAt]),
+        ]))}</span>
+      </div>
+      <div className="space-y-3">{filteredSignups.map((s) => entityCard("signup", s))}
+        {!filteredSignups.length && empty("No chai vendors have joined yet.")}</div>
+    </>}
+
+    {view === "shops" && <>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <p className="text-sm text-[var(--a-muted)]">Shop pipeline, stage by stage — move a shop with its status control.</p>
+        <span className="ml-auto">{csvButton(filteredShops.length, () => downloadCsv("tearx-shops.csv", [
+          ["Reference", "Business", "Contact", "Type", "Phone", "Email", "Area", "Interest", "Status", "Follow-up", "Private admin note", "Enquired"],
+          ...filteredShops.map((r) => [r.reference, r.businessName, r.fullName, r.businessType, r.phone, r.email, r.area, r.interest, r.status, r.followUpDate, r.adminNote, r.createdAt]),
+        ]))}</span>
+      </div>
+      {!filteredShops.length ? empty("No shops or cafes have enquired yet.")
+        : <div className="space-y-6">
+          {[...SHOP_STATUSES, ...new Set(filteredShops.map((r) => r.status).filter((s) => !SHOP_STATUSES.includes(s)))].map((s) => {
+            const list = filteredShops.filter((r) => r.status === s);
+            return <section key={s} aria-label={`${titleCase(s)} shops`}>
+              <h2 className="mb-3 flex items-center gap-2 font-black"><Store size={16} className="text-[#176B52]" aria-hidden />
+                {titleCase(s)}<span className="rounded-full bg-[var(--a-soft)] px-2 py-0.5 text-[11px]">{list.length}</span></h2>
+              <div className="space-y-3">{list.map((r) => entityCard("retailer", r))}
+                {!list.length && <p className="text-xs text-[var(--a-muted)]">No shops at this stage.</p>}</div>
+            </section>;
+          })}
+        </div>}
+    </>}
+
+    {view === "batches" && <>
+      <form className={`${vCard} mb-4`} aria-label="Create a production batch"
+        onSubmit={async (e) => { e.preventDefault();
+          if (!newBatch.code.trim()) { notify("Give the batch a code first."); return; }
+          if (!newBatch.batchDate) { notify("Pick the batch date."); return; }
+          if (await run("batch:new", { action: "batch:create", code: newBatch.code.trim(), batchDate: newBatch.batchDate, status: newBatch.status, note: newBatch.note.trim() || null }, "Batch created."))
+            setNewBatch({ code: "", batchDate: localToday(), status: "planned", note: "" }); }}>
+        <h2 className="flex items-center gap-2 font-black"><Layers size={17} className="text-[#176B52]" aria-hidden /> New batch</h2>
+        <p className="mt-1 text-xs text-[var(--a-muted)]">Link collected patti to it from each collection&rsquo;s editor — that link is the traceability, nothing is estimated.</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className={vLabel}>Code<input className={`${input} mt-1`} maxLength={40} placeholder="e.g. TRX-2026-12-A" value={newBatch.code} onChange={(e) => setNewBatch((m) => ({ ...m, code: e.target.value }))} /></label>
+          <label className={vLabel}>Batch date<input type="date" className={`${input} mt-1`} value={newBatch.batchDate} onChange={(e) => setNewBatch((m) => ({ ...m, batchDate: e.target.value }))} /></label>
+          <label className={vLabel}>Status<select className={`${input} mt-1`} value={newBatch.status} onChange={(e) => setNewBatch((m) => ({ ...m, status: e.target.value }))}>
+            {BATCH_STATUSES.map((s) => <option key={s} value={s}>{titleCase(s)}</option>)}</select></label>
+          <label className={vLabel}>Note<input className={`${input} mt-1`} maxLength={500} value={newBatch.note} onChange={(e) => setNewBatch((m) => ({ ...m, note: e.target.value }))} /></label>
+        </div>
+        <button type="submit" className={`${gold} mt-3`} disabled={busy === "batch:new"}>{busy === "batch:new" ? "Creating…" : "Create batch"}</button>
+      </form>
+      <div className="space-y-3">
+        {filteredBatches.map((b: VBatch) => {
+          const linked = cols.filter((c) => c.batchId === b.id);
+          const totals = unitTotals(linked);
+          const seed = { code: b.code, batchDate: b.batchDate, status: b.status, note: b.note ?? "" };
+          const t = batchDrafts[b.id] ?? seed;
+          const set = (patch: Record<string, string>) => setBatchDrafts((m) => ({ ...m, [b.id]: { ...(m[b.id] ?? seed), ...patch } }));
+          return <article key={b.id} className={vCard}>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <PackageCheck size={18} className="text-[#176B52]" aria-hidden />
+              <p className="font-black">{b.code}</p>
+              <span className="text-xs text-[var(--a-muted)]">{formatDateOnly(b.batchDate)} · {linked.length} linked collection(s)
+                {totals.length ? ` · actual ${totals.map(([u, n]) => `${fmtQty(n)} ${u}`).join(" · ")} (by unit, not converted)` : ""}</span>
+              <span className="ml-auto"><Pill s={b.status} /></span>
+            </div>
+            {linked.length ? <ul className="mt-3 space-y-1.5 text-sm">{linked.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-2">
+                <button className="font-semibold text-[var(--a-accent)] underline" onClick={() => goCollection(c.id)}>{c.reference}</button>
+                <span>{c.fullName}</span>
+                <span className="text-xs text-[var(--a-muted)]">{c.area}
+                  {c.collectedDate ? ` · collected ${formatDateOnly(c.collectedDate)}` : ""}
+                  {c.actualQuantity !== null && c.actualQuantity !== undefined && c.actualUnit ? ` · ${fmtQty(Number(c.actualQuantity))} ${c.actualUnit}` : " · no actual recorded"}
+                  {c.conditionNote ? ` · ${c.conditionNote}` : ""}</span>
+              </li>))}</ul>
+              : <p className="mt-3 text-sm text-[var(--a-muted)]">No collections linked yet — open a collected request and pick this batch.</p>}
+            <form className="mt-4 grid gap-3 border-t border-[var(--a-border)] pt-4 sm:grid-cols-2 lg:grid-cols-4" aria-label={`Edit batch ${b.code}`}
+              onSubmit={async (e) => { e.preventDefault();
+                if (!t.code.trim() || !t.batchDate) { notify("A batch needs a code and a date."); return; }
+                if (await run(`batch:${b.id}`, { action: "batch:update", batchId: b.id, code: t.code.trim(), batchDate: t.batchDate, status: t.status, note: t.note.trim() || null }, "Batch saved."))
+                  setBatchDrafts((m) => { const n = { ...m }; delete n[b.id]; return n; }); }}>
+              <label className={vLabel}>Code<input className={`${input} mt-1`} maxLength={40} value={t.code} onChange={(e) => set({ code: e.target.value })} /></label>
+              <label className={vLabel}>Batch date<input type="date" className={`${input} mt-1`} value={t.batchDate} onChange={(e) => set({ batchDate: e.target.value })} /></label>
+              <label className={vLabel}>Status<select className={`${input} mt-1`} value={t.status} onChange={(e) => set({ status: e.target.value })}>
+                {!BATCH_STATUSES.includes(t.status) && <option value={t.status}>{titleCase(t.status)}</option>}
+                {BATCH_STATUSES.map((s) => <option key={s} value={s}>{titleCase(s)}</option>)}</select></label>
+              <label className={vLabel}>Note<input className={`${input} mt-1`} maxLength={500} value={t.note} onChange={(e) => set({ note: e.target.value })} /></label>
+              <div><button type="submit" className={ghost} disabled={busy === `batch:${b.id}`}>{busy === `batch:${b.id}` ? "Saving…" : "Save batch"}</button></div>
+            </form>
+          </article>;
+        })}
+        {!filteredBatches.length && empty("No production batches yet.")}
+      </div>
+    </>}
+
+    {view === "activity" && (
+      !filteredAudit.length ? empty("No admin activity recorded yet — approvals, plans, batches and notes will appear here.")
+      : <ol className={`${vCard} relative space-y-0`} aria-label="Admin activity">
+          {filteredAudit.map((a) => (
+            <li key={a.id} className="relative flex gap-3.5 border-b border-[var(--a-border)] py-3.5 last:border-0">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--a-soft)]" aria-hidden>
+                <ClipboardList size={14} className="text-[#176B52]" /></span>
+              <div className="min-w-0">
+                <p className="text-sm">{a.summary}</p>
+                <p className="mt-0.5 text-xs text-[var(--a-muted)]">
+                  {d.users.find((u) => u.userId === a.adminUserId)?.name || "Admin"} · {titleCase(a.entityType)} · {a.action} · {formatShortDate(a.createdAt)}
+                  {" "}{new Date(a.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+                </p>
+              </div>
+            </li>))}
+        </ol>
+    )}
+  </div>;
 }
 
 function ContentEditor({ content, act, groups, title, blurb }: {

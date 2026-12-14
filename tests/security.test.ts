@@ -23,6 +23,15 @@ import {
   isVendorApprovalStatus,
   parseVendorPayoutInput,
   MAX_VENDOR_PAYOUT_INR,
+  isCollectionPriority,
+  isProductionBatchStatus,
+  isRetailerStatus,
+  isVendorSignupStatus,
+  parseCollectionBulkInput,
+  parseCollectionRouteInput,
+  parseProductionBatchInput,
+  parseVendorAccountNoteInput,
+  parseVendorEntityControlInput,
 } from "../src/lib/validation.ts";
 import {
   CONTENT_DEFAULTS,
@@ -354,4 +363,160 @@ test("vendor status allowlists and payout input validation", () => {
   bad({ amount: 100, payoutDate: "2026-12-14", period: "x".repeat(81) });
   bad({ amount: 100, payoutDate: "2026-12-14", note: "x".repeat(501) });
   bad({ amount: 100, payoutDate: "2026-12-14", note: 5 });
+});
+
+const OPS_ID = "11111111-1111-4111-8111-111111111111";
+const OPS_ID_2 = "22222222-2222-4222-8222-222222222222";
+
+test("vendor operations status allowlists and entity/account notes", () => {
+  for (const s of ["new", "contacted", "active", "paused", "closed"]) assert.equal(isVendorSignupStatus(s), true);
+  for (const s of ["stocking", "approved", "", null]) assert.equal(isVendorSignupStatus(s), false);
+  for (const s of ["new", "contacted", "stocking", "closed"]) assert.equal(isRetailerStatus(s), true);
+  for (const s of ["active", "paused", 1, undefined]) assert.equal(isRetailerStatus(s), false);
+  for (const s of ["low", "normal", "high", "urgent"]) assert.equal(isCollectionPriority(s), true);
+  for (const s of ["planned", "in_production", "drying", "ready", "closed"]) assert.equal(isProductionBatchStatus(s), true);
+  assert.equal(isCollectionPriority("critical"), false);
+  assert.equal(isProductionBatchStatus("in production"), false);
+
+  assert.deepEqual(
+    parseVendorEntityControlInput({ kind: "signup", id: OPS_ID, status: "active", adminNote: " call ", followUpDate: "2026-12-20" }),
+    { value: { kind: "signup", id: OPS_ID, status: "active", adminNote: "call", followUpDate: "2026-12-20" } });
+  assert.ok("value" in parseVendorEntityControlInput({ kind: "retailer", id: OPS_ID, status: "stocking", adminNote: "", followUpDate: null }));
+  const badEntity = (b: Record<string, unknown>) => assert.ok("error" in parseVendorEntityControlInput(b), JSON.stringify(b));
+  badEntity({ kind: "account", id: OPS_ID, status: "new" });
+  badEntity({ kind: "signup", id: "not-a-uuid", status: "new" });
+  badEntity({ kind: "signup", id: OPS_ID, status: "stocking" }); // retailer-only status
+  badEntity({ kind: "retailer", id: OPS_ID, status: "paused" }); // signup-only status
+  badEntity({ kind: "signup", id: OPS_ID, status: "new", adminNote: "x".repeat(1001) });
+  badEntity({ kind: "signup", id: OPS_ID, status: "new", adminNote: 5 });
+  badEntity({ kind: "signup", id: OPS_ID, status: "new", followUpDate: "2026-02-30" });
+  badEntity({ kind: "signup", id: OPS_ID, status: "new", followUpDate: "2026-2-3" });
+
+  assert.deepEqual(
+    parseVendorAccountNoteInput({ accountId: OPS_ID, adminNote: "  ", followUpDate: "" }),
+    { value: { accountId: OPS_ID, adminNote: null, followUpDate: null } });
+  assert.ok("error" in parseVendorAccountNoteInput({ accountId: OPS_ID, followUpDate: "1999-12-31" }));
+  assert.ok("error" in parseVendorAccountNoteInput({ adminNote: "x" }));
+});
+
+test("collection route validation: plan, routing, actual pair, batch rule", () => {
+  const full = {
+    collectionId: OPS_ID, status: "collected", plannedDate: "2026-12-15", plannedTime: " morning ",
+    assignee: "Ravi", routeLabel: "North", priority: "high", adminNote: "note",
+    conditionNote: "dry", actualQuantity: "12.500", actualUnit: "kg",
+    collectedDate: "2026-12-15", batchId: OPS_ID_2,
+  };
+  const parsed = parseCollectionRouteInput(full);
+  assert.ok("value" in parsed);
+  if ("value" in parsed) {
+    assert.equal(parsed.value.actualQuantity, 12.5);
+    assert.equal(parsed.value.plannedTime, "morning");
+    assert.equal(parsed.value.batchId, OPS_ID_2);
+  }
+  // Empty full update: nullable fields clear, priority/status still required.
+  assert.ok("value" in parseCollectionRouteInput({ collectionId: OPS_ID, status: "new", priority: "normal" }));
+  assert.ok("value" in parseCollectionRouteInput({
+    collectionId: OPS_ID, status: "collected", priority: "low", actualQuantity: 100000, actualUnit: "g" }));
+  const bad = (b: Record<string, unknown>) =>
+    assert.ok("error" in parseCollectionRouteInput({ collectionId: OPS_ID, status: "scheduled", priority: "normal", ...b }), JSON.stringify(b));
+  bad({ status: "done" });
+  bad({ priority: "critical" });
+  bad({ priority: undefined });
+  bad({ plannedDate: "2026-02-30" });
+  bad({ collectedDate: "15/12/2026" });
+  bad({ plannedTime: "x".repeat(81) });
+  bad({ assignee: "x".repeat(81) });
+  bad({ routeLabel: "x".repeat(81) });
+  bad({ adminNote: "x".repeat(1001) });
+  bad({ conditionNote: "x".repeat(601) });
+  bad({ actualQuantity: 5 }); // unit missing
+  bad({ actualUnit: "kg" }); // quantity missing
+  bad({ actualQuantity: 0, actualUnit: "kg" });
+  bad({ actualQuantity: -1, actualUnit: "kg" });
+  bad({ actualQuantity: 100001, actualUnit: "kg" });
+  bad({ actualQuantity: 1.2345, actualUnit: "kg" });
+  bad({ actualQuantity: "12x", actualUnit: "kg" });
+  bad({ actualQuantity: Number.NaN, actualUnit: "kg" });
+  bad({ actualQuantity: 5, actualUnit: "litre" });
+  bad({ batchId: OPS_ID_2 }); // scheduled, not collected
+  bad({ status: "collected", batchId: "not-a-uuid" });
+  assert.ok("error" in parseCollectionRouteInput({ collectionId: "x", status: "new", priority: "normal" }));
+});
+
+test("collection bulk validation: unique bounded ids, only provided keys", () => {
+  assert.deepEqual(
+    parseCollectionBulkInput({ ids: [OPS_ID, OPS_ID_2], plannedDate: null, priority: "urgent" }),
+    { value: { ids: [OPS_ID, OPS_ID_2], fields: { plannedDate: null, priority: "urgent" } } });
+  const one = parseCollectionBulkInput({ ids: [OPS_ID], assignee: "  " });
+  assert.ok("value" in one && "assignee" in one.value.fields && !("status" in one.value.fields));
+  const many = Array.from({ length: 100 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+  assert.ok("value" in parseCollectionBulkInput({ ids: many, status: "scheduled" }));
+  const bad = (b: Record<string, unknown>) => assert.ok("error" in parseCollectionBulkInput(b), JSON.stringify(b).slice(0, 120));
+  bad({ ids: [], status: "new" });
+  bad({ ids: [...many, OPS_ID], status: "new" }); // 101
+  bad({ ids: [OPS_ID, OPS_ID], status: "new" });
+  bad({ ids: [OPS_ID, OPS_ID.toUpperCase()], status: "new" });
+  bad({ ids: ["not-a-uuid"], status: "new" });
+  bad({ ids: OPS_ID, status: "new" });
+  bad({ ids: [OPS_ID] }); // no field
+  bad({ ids: [OPS_ID], adminNote: "not a bulk field" });
+  bad({ ids: [OPS_ID], status: null });
+  bad({ ids: [OPS_ID], status: "done" });
+  bad({ ids: [OPS_ID], priority: "critical" });
+  bad({ ids: [OPS_ID], plannedDate: "2026-02-30" });
+  bad({ ids: [OPS_ID], routeLabel: "x".repeat(81) });
+});
+
+test("production batch validation", () => {
+  assert.deepEqual(
+    parseProductionBatchInput({ code: " B-01 ", batchDate: "2026-12-15", status: "drying", note: "" }),
+    { value: { code: "B-01", batchDate: "2026-12-15", status: "drying", note: null } });
+  const bad = (b: Record<string, unknown>) =>
+    assert.ok("error" in parseProductionBatchInput({ code: "B-01", batchDate: "2026-12-15", status: "planned", ...b }), JSON.stringify(b));
+  bad({ code: "B" });
+  bad({ code: "x".repeat(41) });
+  bad({ code: 5 });
+  bad({ batchDate: "" });
+  bad({ batchDate: "2026-02-30" });
+  bad({ status: "done" });
+  bad({ note: "x".repeat(601) });
+});
+
+test("vendor operations schema is admin-only and route audits safely", () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
+  const sql = read("../supabase/migrations/20261214000000_tearx_vendor_operations.sql");
+  const route = read("../src/app/api/admin/vendors/route.ts");
+  const adminTables = ["tearx_vendor_admin_meta", "tearx_production_batches",
+    "tearx_collection_routing", "tearx_vendor_audit_log"];
+  for (const t of adminTables) {
+    assert.ok(sql.includes(`create table if not exists public.${t}`), t);
+    assert.ok(sql.includes(`alter table public.${t} enable row level security;`), t);
+    assert.ok(sql.includes(`revoke all on public.${t} from anon, authenticated;`), t);
+    assert.ok(route.includes(t), t);
+  }
+  // The only policies (re)created are the two collection insert policies,
+  // existing conditions intact plus every admin-managed field forced null.
+  assert.equal(sql.match(/create policy /g)?.length, 2);
+  assert.ok(sql.includes("status = 'new' and vendor_account_id is null"));
+  assert.ok(sql.includes("vendor_account_id = auth.uid()"));
+  assert.ok(sql.includes("a.approval_status = 'approved'"));
+  assert.equal(sql.match(/planned_date is null and planned_time is null/g)?.length, 2);
+  assert.equal(sql.match(/actual_quantity is null and actual_unit is null/g)?.length, 2);
+  assert.equal(sql.match(/collected_date is null\)/g)?.length, 2);
+  assert.ok(sql.includes("(actual_quantity is null) = (actual_unit is null)"));
+  // Private data is never added to the vendor-readable tables.
+  assert.ok(!sql.includes("alter table public.tearx_vendor_accounts"));
+  for (const f of ["admin_note", "assignee", "route_label", "priority", "condition_note", "batch_id", "follow_up_date"])
+    assert.ok(!sql.includes(`add column if not exists ${f}`), f);
+  // Guarded route, all actions, identity-backed audit, latest 100 only.
+  for (const a of ['"entity:control"', '"account:note"', '"collection:route"',
+    '"collection:bulk"', '"batch:create"', '"batch:update"'])
+    assert.ok(route.includes(a), a);
+  assert.ok(route.includes("getAdminIdentity()") && route.includes("AUDIT_LIMIT = 100"));
+  assert.ok(route.includes("parseCollectionBulkInput") && route.includes("old?.admin_note"));
+  assert.ok(!route.includes(".delete("));
+  // Audit call sites never interpolate phones, emails or note bodies.
+  for (const call of route.match(/await audit\(db, adminUserId,[\s\S]*?\);/g) || [])
+    assert.ok(!/phone|email|adminNote|conditionNote|\.note\b|parsed\.value\.note/.test(call), call);
+  assert.ok((route.match(/await audit\(db, adminUserId,/g) || []).length >= 8);
 });

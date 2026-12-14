@@ -1,4 +1,8 @@
-import type { CartItem, Category, CollectionStatus, CustomerDetails, OrderStatus, VendorApprovalStatus } from "./types";
+import type {
+  CartItem, Category, CollectionActualUnit, CollectionPriority, CollectionStatus,
+  CustomerDetails, OrderStatus, ProductionBatchStatus, RetailerStatus,
+  VendorApprovalStatus, VendorSignupStatus,
+} from "./types";
 import { MAX_STOCK_COUNT } from "./store-rules.ts";
 
 /** Pure validation helpers shared by API routes, the client, and tests. */
@@ -367,4 +371,300 @@ export function parseVendorPayoutInput(body: Record<string, unknown>):
   const note = text(body.note, MAX_PAYOUT_NOTE_LENGTH, "Note");
   if ("error" in note) return note;
   return { value: { amount: Math.round(amount * 100) / 100, payoutDate: date, period: period.value, note: note.value } };
+}
+
+/* ------------------------------------------------------------------ */
+/* TeaRX vendor operations (admin notes, routing, batches, bulk).    */
+/* Pure parsers: every field is allowlist/bounds checked here before  */
+/* the admin route touches the database. Blank text/dates mean null.  */
+/* ------------------------------------------------------------------ */
+
+export const VENDOR_SIGNUP_STATUSES: readonly VendorSignupStatus[] = [
+  "new", "contacted", "active", "paused", "closed",
+];
+export const RETAILER_STATUSES: readonly RetailerStatus[] = [
+  "new", "contacted", "stocking", "closed",
+];
+export const COLLECTION_PRIORITIES: readonly CollectionPriority[] = [
+  "low", "normal", "high", "urgent",
+];
+export const COLLECTION_ACTUAL_UNITS: readonly CollectionActualUnit[] = [
+  "kg", "g", "bag", "bucket",
+];
+export const PRODUCTION_BATCH_STATUSES: readonly ProductionBatchStatus[] = [
+  "planned", "in_production", "drying", "ready", "closed",
+];
+export const isVendorSignupStatus = (v: unknown): v is VendorSignupStatus =>
+  VENDOR_SIGNUP_STATUSES.includes(v as VendorSignupStatus);
+export const isRetailerStatus = (v: unknown): v is RetailerStatus =>
+  RETAILER_STATUSES.includes(v as RetailerStatus);
+export const isCollectionPriority = (v: unknown): v is CollectionPriority =>
+  COLLECTION_PRIORITIES.includes(v as CollectionPriority);
+export const isCollectionActualUnit = (v: unknown): v is CollectionActualUnit =>
+  COLLECTION_ACTUAL_UNITS.includes(v as CollectionActualUnit);
+export const isProductionBatchStatus = (v: unknown): v is ProductionBatchStatus =>
+  PRODUCTION_BATCH_STATUSES.includes(v as ProductionBatchStatus);
+
+export const MAX_ADMIN_NOTE_LENGTH = 1000;
+export const MAX_CONDITION_NOTE_LENGTH = 600;
+export const MAX_BATCH_NOTE_LENGTH = 600;
+export const MAX_ROUTING_TEXT_LENGTH = 80;
+export const MAX_ACTUAL_QUANTITY = 100000;
+export const MAX_BULK_COLLECTIONS = 100;
+
+type Parsed<T> = { value: T } | { error: string };
+
+/** Optional bounded text: null/undefined/blank clear the field. */
+function optionalText(v: unknown, max: number, label: string): Parsed<string | null> {
+  if (v === null || v === undefined) return { value: null };
+  if (typeof v !== "string") return { error: `${label} must be text.` };
+  const trimmed = v.trim();
+  if (trimmed.length > max) return { error: `${label} must be ${max} characters or fewer.` };
+  return { value: trimmed || null };
+}
+
+/** Optional exact YYYY-MM-DD calendar date (2026-02-30 is an error, never
+ *  rolled over); null/undefined/blank clear the field. */
+export function parseOptionalCalendarDate(v: unknown, label: string): Parsed<string | null> {
+  if (v === null || v === undefined) return { value: null };
+  if (typeof v !== "string") return { error: `${label} must be a valid date (YYYY-MM-DD).` };
+  const date = v.trim();
+  if (!date) return { value: null };
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return { error: `${label} must be a valid date (YYYY-MM-DD).` };
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    year < 2000 || year > 2100 || parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day
+  ) {
+    return { error: `${label} must be a valid date (YYYY-MM-DD).` };
+  }
+  return { value: date };
+}
+
+function requiredCalendarDate(v: unknown, label: string): Parsed<string> {
+  const date = parseOptionalCalendarDate(v, label);
+  if ("error" in date) return date;
+  return date.value ? { value: date.value } : { error: `${label} must be a valid date (YYYY-MM-DD).` };
+}
+
+function uuidField(v: unknown, label: string): Parsed<string> {
+  return typeof v === "string" && UUID_RE.test(v)
+    ? { value: v }
+    : { error: `Invalid ${label}.` };
+}
+
+function adminMeta(body: Record<string, unknown>):
+  Parsed<{ adminNote: string | null; followUpDate: string | null }> {
+  const note = optionalText(body.adminNote, MAX_ADMIN_NOTE_LENGTH, "Admin note");
+  if ("error" in note) return note;
+  const followUp = parseOptionalCalendarDate(body.followUpDate, "Follow-up date");
+  if ("error" in followUp) return followUp;
+  return { value: { adminNote: note.value, followUpDate: followUp.value } };
+}
+
+export interface VendorEntityControl {
+  kind: "signup" | "retailer"; id: string;
+  status: VendorSignupStatus | RetailerStatus;
+  adminNote: string | null; followUpDate: string | null;
+}
+
+/** Signup/retailer status + private admin note/follow-up, as one full
+ *  update. The status must belong to that kind's own allowlist. */
+export function parseVendorEntityControlInput(
+  body: Record<string, unknown>,
+): Parsed<VendorEntityControl> {
+  if (body.kind !== "signup" && body.kind !== "retailer") {
+    return { error: "Kind must be signup or retailer." };
+  }
+  const id = uuidField(body.id, body.kind === "signup" ? "vendor signup" : "retailer enquiry");
+  if ("error" in id) return id;
+  const status = body.kind === "signup"
+    ? (isVendorSignupStatus(body.status) ? body.status : null)
+    : (isRetailerStatus(body.status) ? body.status : null);
+  if (!status) {
+    return { error: body.kind === "signup"
+      ? "Signup status must be new, contacted, active, paused or closed."
+      : "Retailer status must be new, contacted, stocking or closed." };
+  }
+  const meta = adminMeta(body);
+  if ("error" in meta) return meta;
+  return { value: { kind: body.kind, id: id.value, status, ...meta.value } };
+}
+
+/** Private admin note/follow-up for a vendor portal account. */
+export function parseVendorAccountNoteInput(body: Record<string, unknown>):
+  Parsed<{ accountId: string; adminNote: string | null; followUpDate: string | null }> {
+  const accountId = uuidField(body.accountId, "vendor account");
+  if ("error" in accountId) return accountId;
+  const meta = adminMeta(body);
+  if ("error" in meta) return meta;
+  return { value: { accountId: accountId.value, ...meta.value } };
+}
+
+export interface CollectionRoute {
+  collectionId: string; status: CollectionStatus;
+  plannedDate: string | null; plannedTime: string | null;
+  assignee: string | null; routeLabel: string | null; priority: CollectionPriority;
+  adminNote: string | null; conditionNote: string | null;
+  actualQuantity: number | null; actualUnit: CollectionActualUnit | null;
+  collectedDate: string | null; batchId: string | null;
+}
+
+/**
+ * One collection's full admin update: status, plan, private routing and
+ * outcome. Actual quantity/unit are both set or both null (quantity
+ * positive, capped, at most three decimals for numeric(12,3)), and a
+ * production batch can only be assigned once the collection is collected.
+ */
+export function parseCollectionRouteInput(
+  body: Record<string, unknown>,
+): Parsed<CollectionRoute> {
+  const collectionId = uuidField(body.collectionId, "collection request");
+  if ("error" in collectionId) return collectionId;
+  if (!isCollectionStatus(body.status)) {
+    return { error: "Collection status must be new, scheduled, collected or closed." };
+  }
+  if (!isCollectionPriority(body.priority)) {
+    return { error: "Priority must be low, normal, high or urgent." };
+  }
+  const plannedDate = parseOptionalCalendarDate(body.plannedDate, "Planned date");
+  if ("error" in plannedDate) return plannedDate;
+  const collectedDate = parseOptionalCalendarDate(body.collectedDate, "Collected date");
+  if ("error" in collectedDate) return collectedDate;
+  const plannedTime = optionalText(body.plannedTime, MAX_ROUTING_TEXT_LENGTH, "Planned time");
+  if ("error" in plannedTime) return plannedTime;
+  const assignee = optionalText(body.assignee, MAX_ROUTING_TEXT_LENGTH, "Assignee");
+  if ("error" in assignee) return assignee;
+  const routeLabel = optionalText(body.routeLabel, MAX_ROUTING_TEXT_LENGTH, "Route");
+  if ("error" in routeLabel) return routeLabel;
+  const adminNote = optionalText(body.adminNote, MAX_ADMIN_NOTE_LENGTH, "Admin note");
+  if ("error" in adminNote) return adminNote;
+  const conditionNote = optionalText(body.conditionNote, MAX_CONDITION_NOTE_LENGTH, "Condition note");
+  if ("error" in conditionNote) return conditionNote;
+
+  const rawQty = typeof body.actualQuantity === "string"
+    ? body.actualQuantity.trim() : body.actualQuantity;
+  let actualQuantity: number | null = null;
+  if (rawQty !== null && rawQty !== undefined && rawQty !== "") {
+    const qty = typeof rawQty === "string" && /^\d+(\.\d{1,3})?$/.test(rawQty)
+      ? Number(rawQty) : rawQty;
+    if (
+      typeof qty !== "number" || !Number.isFinite(qty) || qty <= 0 ||
+      qty > MAX_ACTUAL_QUANTITY || Math.abs(Math.round(qty * 1000) - qty * 1000) > 1e-6
+    ) {
+      return { error: `Actual quantity must be more than 0 and at most ${MAX_ACTUAL_QUANTITY}, with at most three decimals.` };
+    }
+    actualQuantity = Math.round(qty * 1000) / 1000;
+  }
+  const rawUnit = typeof body.actualUnit === "string" ? body.actualUnit.trim() : body.actualUnit;
+  let actualUnit: CollectionActualUnit | null = null;
+  if (rawUnit !== null && rawUnit !== undefined && rawUnit !== "") {
+    if (!isCollectionActualUnit(rawUnit)) {
+      return { error: "Actual unit must be kg, g, bag or bucket." };
+    }
+    actualUnit = rawUnit;
+  }
+  if ((actualQuantity === null) !== (actualUnit === null)) {
+    return { error: "Actual quantity and unit must be set together." };
+  }
+
+  const rawBatch = typeof body.batchId === "string" ? body.batchId.trim() : body.batchId;
+  let batchId: string | null = null;
+  if (rawBatch !== null && rawBatch !== undefined && rawBatch !== "") {
+    const batch = uuidField(rawBatch, "production batch");
+    if ("error" in batch) return batch;
+    batchId = batch.value;
+  }
+  if (batchId && body.status !== "collected") {
+    return { error: "A production batch can only be assigned to a collected collection." };
+  }
+  return { value: {
+    collectionId: collectionId.value, status: body.status,
+    plannedDate: plannedDate.value, plannedTime: plannedTime.value,
+    assignee: assignee.value, routeLabel: routeLabel.value, priority: body.priority,
+    adminNote: adminNote.value, conditionNote: conditionNote.value,
+    actualQuantity, actualUnit, collectedDate: collectedDate.value, batchId,
+  } };
+}
+
+export interface CollectionBulkFields {
+  status?: CollectionStatus; plannedDate?: string | null; plannedTime?: string | null;
+  assignee?: string | null; routeLabel?: string | null; priority?: CollectionPriority;
+}
+
+/**
+ * Bulk collection update: 1–100 unique ids and at least one field. Only
+ * keys actually provided come back in `fields` (a provided null/blank
+ * date or text clears that field), so the route never touches the rest.
+ */
+export function parseCollectionBulkInput(body: Record<string, unknown>):
+  Parsed<{ ids: string[]; fields: CollectionBulkFields }> {
+  if (!Array.isArray(body.ids) || body.ids.length === 0 || body.ids.length > MAX_BULK_COLLECTIONS) {
+    return { error: `Select between 1 and ${MAX_BULK_COLLECTIONS} collection requests.` };
+  }
+  if (!body.ids.every((id) => typeof id === "string" && UUID_RE.test(id))) {
+    return { error: "Invalid collection request." };
+  }
+  const ids = body.ids as string[];
+  if (new Set(ids.map((id) => id.toLowerCase())).size !== ids.length) {
+    return { error: "Collection requests must not repeat." };
+  }
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(body, key);
+  const fields: CollectionBulkFields = {};
+  if (has("status")) {
+    if (!isCollectionStatus(body.status)) {
+      return { error: "Collection status must be new, scheduled, collected or closed." };
+    }
+    fields.status = body.status;
+  }
+  if (has("plannedDate")) {
+    const date = parseOptionalCalendarDate(body.plannedDate, "Planned date");
+    if ("error" in date) return date;
+    fields.plannedDate = date.value;
+  }
+  if (has("plannedTime")) {
+    const text = optionalText(body.plannedTime, MAX_ROUTING_TEXT_LENGTH, "Planned time");
+    if ("error" in text) return text;
+    fields.plannedTime = text.value;
+  }
+  if (has("assignee")) {
+    const text = optionalText(body.assignee, MAX_ROUTING_TEXT_LENGTH, "Assignee");
+    if ("error" in text) return text;
+    fields.assignee = text.value;
+  }
+  if (has("routeLabel")) {
+    const text = optionalText(body.routeLabel, MAX_ROUTING_TEXT_LENGTH, "Route");
+    if ("error" in text) return text;
+    fields.routeLabel = text.value;
+  }
+  if (has("priority")) {
+    if (!isCollectionPriority(body.priority)) {
+      return { error: "Priority must be low, normal, high or urgent." };
+    }
+    fields.priority = body.priority;
+  }
+  if (Object.keys(fields).length === 0) {
+    return { error: "Choose at least one field to update." };
+  }
+  return { value: { ids, fields } };
+}
+
+/** Production batch create/update fields: short unique code, exact date,
+ *  allowlisted status, optional bounded note. */
+export function parseProductionBatchInput(body: Record<string, unknown>):
+  Parsed<{ code: string; batchDate: string; status: ProductionBatchStatus; note: string | null }> {
+  const code = typeof body.code === "string" ? body.code.trim() : "";
+  if (code.length < 2 || code.length > 40) {
+    return { error: "Batch code must be between 2 and 40 characters." };
+  }
+  const batchDate = requiredCalendarDate(body.batchDate, "Batch date");
+  if ("error" in batchDate) return batchDate;
+  if (!isProductionBatchStatus(body.status)) {
+    return { error: "Batch status must be planned, in_production, drying, ready or closed." };
+  }
+  const note = optionalText(body.note, MAX_BATCH_NOTE_LENGTH, "Batch note");
+  if ("error" in note) return note;
+  return { value: { code, batchDate: batchDate.value, status: body.status, note: note.value } };
 }
