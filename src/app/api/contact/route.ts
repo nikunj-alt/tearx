@@ -4,6 +4,7 @@ import { getAccountSession } from "@/lib/auth/account";
 import { getSessionUser } from "@/lib/auth/session";
 import { resolveRequestUserId } from "@/lib/server/users";
 import { clientIp, checkRateLimit, recordRateLimitHit } from "@/lib/server/rate-limit";
+import { verifyTurnstileToken } from "@/lib/server/turnstile";
 import { isValidEmail } from "@/lib/validation";
 
 export async function POST(req: NextRequest) {
@@ -12,6 +13,7 @@ export async function POST(req: NextRequest) {
       name?: string;
       email?: string;
       message?: string;
+      turnstileToken?: unknown;
     };
     const name = (body.name ?? "").trim();
     const email = (body.email ?? "").trim().toLowerCase();
@@ -43,6 +45,30 @@ export async function POST(req: NextRequest) {
         );
       }
     }
+    // Turnstile (contact form only), after the read-only lock check but
+    // before recording any hit: a bot failing verification must not burn
+    // a victim's email lockout (or its own IP budget) — only verified
+    // attempts count, exactly the 5-per-10-minutes the form always had.
+    // No TURNSTILE_SECRET_KEY means bypass, so deploying before the env
+    // vars are set keeps the form working; a Cloudflare outage fails
+    // closed with 503 instead of waving messages through.
+    const verification = await verifyTurnstileToken({
+      secret: process.env.TURNSTILE_SECRET_KEY,
+      token: body.turnstileToken,
+      remoteIp: ip,
+    });
+    if (!verification.ok) {
+      return verification.reason === "unavailable"
+        ? NextResponse.json(
+            { ok: false, error: "Verification is unavailable right now. Please try again in a moment." },
+            { status: 503 },
+          )
+        : NextResponse.json(
+            { ok: false, error: "Please complete the verification, then try again." },
+            { status: 400 },
+          );
+    }
+
     await recordRateLimitHit("contact", ip, { maxFailures: 5, lockoutSeconds: 600 });
     await recordRateLimitHit("contact:email", email, { maxFailures: 5, lockoutSeconds: 600 });
 

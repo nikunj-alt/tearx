@@ -24,14 +24,16 @@ const nextConfig: NextConfig = {
               // force dynamic rendering, which is incompatible with this
               // app's cacheComponents/partial-prerendering setup (see
               // Next.js CSP guide). Revisit if rendering model changes.
+              // challenges.cloudflare.com is the contact form's Turnstile
+              // widget only (script + its iframe + its own calls).
               process.env.NODE_ENV === "development"
-                ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
-                : "script-src 'self' 'unsafe-inline'",
+                ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com"
+                : "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob: https://*.supabase.co",
               "font-src 'self' data:",
-              "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
-              "frame-src https://accounts.google.com https://*.google.com",
+              "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://challenges.cloudflare.com",
+              "frame-src https://accounts.google.com https://*.google.com https://challenges.cloudflare.com",
               "object-src 'none'",
               "frame-ancestors 'self'",
               "base-uri 'self'",
