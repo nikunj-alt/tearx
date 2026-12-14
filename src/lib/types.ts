@@ -180,11 +180,55 @@ export interface TeaRXCoinsData {
    *  from every collected kg/g collection, not just the loaded page. */
   weights: Array<{ vendorAccountId: string; grams: number }>;
 }
+/** Next pack (proofs, QR cards, batch stock, shop orders), admin API only.
+ *  available=false when the migration cannot be read yet, like coins. */
+export interface CollectionPhoto {
+  id: string; collectionId: string; contentType: string; sizeBytes: number;
+  caption: string | null; uploadedBy: string; createdAt: string;
+}
+export interface VendorQrCard {
+  vendorAccountId: string; token: string; issuedAt: string; revokedAt: string | null;
+}
+export interface BatchOutput {
+  batchId: string; productSlug: string; plannedQty: number; readyQty: number;
+  damagedQty: number; appliedQty: number; note: string | null; updatedAt: string;
+}
+export interface StockMovement {
+  id: string; productSlug: string; delta: number; reason: string;
+  batchId: string | null; shopOrderId: string | null;
+  stockBefore: number; stockAfter: number; createdBy: string; createdAt: string;
+}
+export interface ShopOrderItem {
+  productSlug: string; productName: string; unitPriceInr: number; quantity: number;
+}
+export interface ShopOrder {
+  id: string; reference: string; fullName: string; businessName: string;
+  businessType: string; phone: string; email: string | null; area: string;
+  notes: string | null; status: string; totalInr: number;
+  stockDecrementedAt: string | null; stockRestoredAt: string | null;
+  createdAt: string; updatedAt: string; items: ShopOrderItem[];
+  adminNote: string | null; followUpDate: string | null;
+}
+export interface TeaRXNextPackData {
+  available: boolean;
+  /** Current store catalogue stock, read with the pack (null = untracked). */
+  products: Array<{ slug: string; name: string; price: number; stockCount: number | null; inStock: boolean }>;
+  photos: CollectionPhoto[];
+  qrCards: VendorQrCard[];
+  batchPublic: Array<{ batchId: string; publicToken: string; publicEnabled: boolean }>;
+  batchOutputs: BatchOutput[];
+  stockMovements: StockMovement[];
+  shopOrders: ShopOrder[];
+  /** Real collected kg/g grams per vendor account, from every collection. */
+  vendorGrams: Array<{ vendorAccountId: string; grams: number; collectedCount: number }>;
+  emailAlerts: Array<{ id: string; vendorAccountId: string; kind: string; status: string; attempts: number; createdAt: string; sentAt: string | null }>;
+}
 export interface VendorSubmissions {
   signups: VendorSignup[]; collections: CollectionRequest[]; retailers: RetailerEnquiry[];
   accounts: VendorAccount[]; payouts: VendorPayout[];
   batches: ProductionBatch[]; audit: VendorAuditEntry[];
   coins: TeaRXCoinsData;
+  nextPack: TeaRXNextPackData;
   counts: {
     signups: number; collections: number; retailers: number; accounts: number;
     payouts: number; batches: number; audit: number;

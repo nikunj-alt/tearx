@@ -3,9 +3,11 @@ import net from "node:net";
 import tls from "node:tls";
 
 /**
- * Order confirmation email. Uses Resend when RESEND_API_KEY is set, else a
- * plain SMTP server when SMTP_HOST/SMTP_USER/SMTP_PASS are set, else skips
- * silently. Never throws: a failed email must not fail a placed order.
+ * Plain-text email (order confirmations and vendor alerts). Uses Resend
+ * when RESEND_API_KEY is set, else a plain SMTP server when
+ * SMTP_HOST/SMTP_USER/SMTP_PASS are set, else reports not-sent. Never
+ * throws: a failed email must not fail a placed order or an admin write,
+ * and callers may only claim "sent" when sendPlainEmail returns true.
  *
  * Env (names only, see .env.example):
  *   RESEND_API_KEY, EMAIL_FROM (or RESEND_FROM)
@@ -73,25 +75,27 @@ export function orderEmailText(order: OrderEmail): { subject: string; text: stri
   };
 }
 
-async function sendViaResend(order: OrderEmail): Promise<boolean> {
+export interface PlainEmail { to: string; subject: string; text: string }
+
+async function sendViaResend(mail: PlainEmail): Promise<boolean> {
   const key = env("RESEND_API_KEY");
   if (!key) return false;
   const from = env("EMAIL_FROM") || env("RESEND_FROM") || "TeaRX <onboarding@resend.dev>";
-  const { subject, text } = orderEmailText(order);
+  const { subject, text } = mail;
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from, to: [order.to], subject, text }),
+    body: JSON.stringify({ from, to: [mail.to], subject, text }),
   });
   if (!res.ok) {
-    console.warn("order email: Resend rejected", res.status);
+    console.warn("email: Resend rejected", res.status);
     return false;
   }
   return true;
 }
 
 /** Minimal SMTP client (AUTH LOGIN, implicit TLS or STARTTLS). */
-function sendViaSmtp(order: OrderEmail): Promise<boolean> {
+function sendViaSmtp(mail: PlainEmail): Promise<boolean> {
   const host = env("SMTP_HOST");
   const user = env("SMTP_USER");
   const pass = env("SMTP_PASS")?.replace(/\s+/g, "");
@@ -103,7 +107,7 @@ function sendViaSmtp(order: OrderEmail): Promise<boolean> {
   const fromSetting = env("SMTP_FROM") || "";
   const displayName = fromSetting.replace(/<[^>]*>/, "").trim() || "TeaRX";
   const from = `${displayName} <${user}>`;
-  const { subject, text } = orderEmailText(order);
+  const { subject, text } = mail;
   const encodedSubject = `=?UTF-8?B?${Buffer.from(subject, "utf8").toString("base64")}?=`;
   // Base64-encode the body: raw 8-bit UTF-8 (₹, —) with no
   // Content-Transfer-Encoding is malformed and Gmail may accept then drop it.
@@ -113,7 +117,7 @@ function sendViaSmtp(order: OrderEmail): Promise<boolean> {
     .trimEnd();
   const message = [
     `From: ${from}`,
-    `To: ${order.to.trim()}`,
+    `To: ${mail.to.trim()}`,
     `Reply-To: ${user}`,
     `Subject: ${encodedSubject}`,
     `Date: ${new Date().toUTCString()}`,
@@ -135,13 +139,13 @@ function sendViaSmtp(order: OrderEmail): Promise<boolean> {
       Buffer.from(user).toString("base64"),
       Buffer.from(pass).toString("base64"),
       `MAIL FROM:<${user}>`,
-      `RCPT TO:<${order.to.trim()}>`,
+      `RCPT TO:<${mail.to.trim()}>`,
       "DATA",
       message,
       "QUIT",
     ];
     const fail = (why: string) => {
-      console.warn("order email: SMTP failed", why, "step", step);
+      console.warn("email: SMTP failed", why, "step", step);
       try { socket.destroy(); } catch { /* already closed */ }
       resolve(false);
     };
@@ -172,7 +176,7 @@ function sendViaSmtp(order: OrderEmail): Promise<boolean> {
       if (step >= commands.length) {
         clearTimeout(timer);
         try { socket.end(); } catch { /* done */ }
-        console.log("order email: SMTP sent", order.orderId);
+        console.log("email: SMTP sent");
         resolve(true);
         return;
       }
@@ -188,13 +192,24 @@ function sendViaSmtp(order: OrderEmail): Promise<boolean> {
   });
 }
 
-export async function sendOrderConfirmationEmail(order: OrderEmail): Promise<void> {
+/** Send one plain-text email. True only when a provider accepted it;
+ *  missing config, a rejection and every error read as false. Recipient
+ *  header injection is refused outright. */
+export async function sendPlainEmail(mail: PlainEmail): Promise<boolean> {
   try {
-    if (!order.to) return;
-    if (await sendViaResend(order)) return;
-    const sent = await sendViaSmtp(order);
-    if (!sent) console.warn("order email: not sent", order.orderId);
+    const to = mail.to?.trim();
+    if (!to || /[\r\n<>]/.test(to) || !/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(to)) return false;
+    const clean = { ...mail, to, subject: mail.subject.replace(/[\r\n]+/g, " ") };
+    if (await sendViaResend(clean)) return true;
+    return await sendViaSmtp(clean);
   } catch (e) {
-    console.warn("order email skipped:", e instanceof Error ? e.message : "unknown error");
+    console.warn("email skipped:", e instanceof Error ? e.message : "unknown error");
+    return false;
   }
+}
+
+export async function sendOrderConfirmationEmail(order: OrderEmail): Promise<void> {
+  if (!order.to) return;
+  const sent = await sendPlainEmail({ to: order.to, ...orderEmailText(order) });
+  if (!sent) console.warn("order email: not sent", order.orderId);
 }

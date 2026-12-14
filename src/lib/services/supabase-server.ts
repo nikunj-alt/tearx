@@ -50,6 +50,13 @@ interface MockDbStore {
   coinSettlements: Map<string, MockRow>;
   coinLedger: Map<string, MockRow>;
   coinRedemptions: Map<string, MockRow>;
+  emailAlerts: Map<string, MockRow>;
+  collectionPhotos: Map<string, MockRow>;
+  vendorQrCards: Map<string, MockRow>;
+  batchOutputs: Map<string, MockRow>;
+  stockMovements: Map<string, MockRow>;
+  shopOrders: Map<string, MockRow>;
+  shopOrderItems: Map<string, MockRow>;
   storage: Map<string, string>;
 }
 
@@ -98,6 +105,13 @@ function getMockDb(): MockDbStore {
       coinSettlements: new Map<string, MockRow>(),
       coinLedger: new Map<string, MockRow>(),
       coinRedemptions: new Map<string, MockRow>(),
+      emailAlerts: new Map<string, MockRow>(),
+      collectionPhotos: new Map<string, MockRow>(),
+      vendorQrCards: new Map<string, MockRow>(),
+      batchOutputs: new Map<string, MockRow>(),
+      stockMovements: new Map<string, MockRow>(),
+      shopOrders: new Map<string, MockRow>(),
+      shopOrderItems: new Map<string, MockRow>(),
       storage: new Map<string, string>(),
     };
   }
@@ -117,6 +131,13 @@ function getMockDb(): MockDbStore {
   globalStore.__tearx_mock_db.coinSettlements ??= new Map<string, MockRow>();
   globalStore.__tearx_mock_db.coinLedger ??= new Map<string, MockRow>();
   globalStore.__tearx_mock_db.coinRedemptions ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.emailAlerts ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.collectionPhotos ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.vendorQrCards ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.batchOutputs ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.stockMovements ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.shopOrders ??= new Map<string, MockRow>();
+  globalStore.__tearx_mock_db.shopOrderItems ??= new Map<string, MockRow>();
   return globalStore.__tearx_mock_db;
 }
 
@@ -143,6 +164,13 @@ function mockTable(table: string): { rows: Map<string, MockRow>; pk: string } | 
     tearx_coin_settlements: { rows: db.coinSettlements, pk: "id" },
     tearx_coin_ledger: { rows: db.coinLedger, pk: "id" },
     tearx_coin_redemptions: { rows: db.coinRedemptions, pk: "id" },
+    tearx_email_alerts: { rows: db.emailAlerts, pk: "id" },
+    tearx_collection_photos: { rows: db.collectionPhotos, pk: "id" },
+    tearx_vendor_qr_cards: { rows: db.vendorQrCards, pk: "vendor_account_id" },
+    tearx_batch_outputs: { rows: db.batchOutputs, pk: "batch_id,product_slug" },
+    tearx_stock_movements: { rows: db.stockMovements, pk: "id" },
+    tearx_shop_orders: { rows: db.shopOrders, pk: "id" },
+    tearx_shop_order_items: { rows: db.shopOrderItems, pk: "shop_order_id,product_slug" },
   };
   return (tables[table] as { rows: Map<string, MockRow>; pk: string } | undefined) ?? null;
 }
@@ -495,6 +523,8 @@ class MockSupabaseServerClient {
         getMockDb().storage.set(path, "uploaded");
         return { data: { path }, error: null };
       },
+      createSignedUrl: async () => ({ data: { signedUrl: "/products/leaf-pen-stand.jpg" }, error: null }),
+      remove: async () => ({ data: [], error: null }),
       getPublicUrl: (path: string) => {
         return {
           data: {

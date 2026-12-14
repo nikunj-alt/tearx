@@ -9,6 +9,12 @@ import {
   parseVendorEntityControlInput, parseVendorPayoutInput,
 } from "@/lib/validation";
 import { eligibleCoinWeights, MAX_MANUAL_ADJUSTMENT_COINS } from "@/lib/coins";
+import {
+  approvedAlert, coinsCreditedAlert, pickupPlannedAlert, redemptionAlert,
+  SHOP_ORDER_STATUSES,
+} from "@/lib/next-pack";
+import { loadNextPack } from "@/lib/server/next-pack-admin";
+import { sendVendorAlert, sendVendorAlerts } from "@/lib/server/vendor-alerts";
 import type { TeaRXCoinsData, VendorSubmissions } from "@/lib/types";
 
 /**
@@ -266,7 +272,7 @@ export async function GET() {
     if (sideFailed?.error) {
       return NextResponse.json({ ok: false, error: sideFailed.error.message }, { status: 500, ...noStore });
     }
-    const coins = await loadCoins(db);
+    const [coins, nextPack] = await Promise.all([loadCoins(db), loadNextPack(db)]);
     const metaByKey = new Map((meta.data || []).map((r) => [`${r.entity_type}:${r.entity_id}`, r]));
     const routingById = new Map((routing.data || []).map((r) => [r.collection_id, r]));
     const metaOut = (type: string, id: string) => {
@@ -320,6 +326,7 @@ export async function GET() {
         summary: r.summary, createdAt: r.created_at,
       })),
       coins,
+      nextPack,
       counts: {
         signups: signups.count ?? signups.data?.length ?? 0,
         collections: collections.count ?? collections.data?.length ?? 0,
@@ -357,6 +364,14 @@ export async function GET() {
  *    coins, reason always, available balance can never go below zero.
  *  { action: "coins:redemption", redemptionId, decision: approve|reject|pay }
  *    — pay records the payout and the ledger debit together, in SQL.
+ *  { action: "qr:issue"|"qr:revoke", accountId } / { action: "batch:public",
+ *    batchId, enabled } / { action: "batch:output", batchId, productSlug,
+ *    plannedQty, readyQty, damagedQty, note } / { action:
+ *    "batch:apply-stock", batchId, initializeSlugs } / { action:
+ *    "shop-order:status", shopOrderId, status } / { action:
+ *    "shop-order:note", shopOrderId, adminNote, followUpDate }
+ *    — stock moves only inside the SQL RPCs. Vendor email alerts are
+ *    best-effort after a successful write and never roll it back.
  * Multi-table writes are sequential, not one database transaction; a
  * second-step failure says plainly which part already saved.
  */
@@ -381,6 +396,9 @@ export async function POST(req: Request) {
         if (!isVendorApprovalStatus(body.status)) {
           return bad("Approval status must be pending, approved or rejected.");
         }
+        const { data: previous } = await db.from("tearx_vendor_accounts")
+          .select("id, stall_name, approval_status").eq("id", accountId).maybeSingle();
+        if (!previous) return bad("Vendor account not found.", 404);
         const { data, error } = await db.from("tearx_vendor_accounts")
           .update({ approval_status: body.status, updated_at: now() })
           .eq("id", accountId).select("id, approval_status");
@@ -388,8 +406,12 @@ export async function POST(req: Request) {
         if (!data?.length) return bad("Vendor account not found.", 404);
         await audit(db, adminUserId, "account:approval", "account", accountId,
           `Vendor account approval set to ${data[0].approval_status}.`);
+        // Best-effort, after the write: only a real transition into approved.
+        const emailAlert = await sendVendorAlert(db, approvedAlert(
+          { id: accountId, stallName: previous.stall_name },
+          previous.approval_status, data[0].approval_status));
         return NextResponse.json(
-          { ok: true, account: { id: data[0].id, approvalStatus: data[0].approval_status } }, noStore);
+          { ok: true, emailAlert, account: { id: data[0].id, approvalStatus: data[0].approval_status } }, noStore);
       }
       case "collection:status": {
         const collectionId = uuid(body.collectionId);
@@ -397,6 +419,10 @@ export async function POST(req: Request) {
         if (!isCollectionStatus(body.status)) {
           return bad("Collection status must be new, scheduled, collected or closed.");
         }
+        const { data: previous } = await db.from("tearx_collection_requests")
+          .select("id, reference, status, planned_date, planned_time, vendor_account_id")
+          .eq("id", collectionId).maybeSingle();
+        if (!previous) return bad("Collection request not found.", 404);
         const { data, error } = await db.from("tearx_collection_requests")
           .update({ status: body.status })
           .eq("id", collectionId).select("id, reference, status");
@@ -408,6 +434,10 @@ export async function POST(req: Request) {
         }
         await audit(db, adminUserId, "collection:status", "collection", collectionId,
           `Collection ${data[0].reference} status set to ${data[0].status}.`);
+        await sendVendorAlert(db, pickupPlannedAlert(
+          { id: collectionId, reference: previous.reference, vendorAccountId: previous.vendor_account_id },
+          { status: previous.status, plannedDate: previous.planned_date, plannedTime: previous.planned_time },
+          { status: data[0].status, plannedDate: previous.planned_date, plannedTime: previous.planned_time }));
         return NextResponse.json(
           { ok: true, collection: { id: data[0].id, status: data[0].status } }, noStore);
       }
@@ -488,6 +518,10 @@ export async function POST(req: Request) {
           if (batchError) { console.error("route batch lookup error:", batchError.message); return bad("Could not load the production batch.", 500); }
           if (!batch) return bad("Production batch not found.", 404);
         }
+        const { data: previous } = await db.from("tearx_collection_requests")
+          .select("id, reference, status, planned_date, planned_time, vendor_account_id")
+          .eq("id", v.collectionId).maybeSingle();
+        if (!previous) return bad("Collection request not found.", 404);
         const { data, error } = await db.from("tearx_collection_requests").update({
           status: v.status, planned_date: v.plannedDate, planned_time: v.plannedTime,
           actual_quantity: v.actualQuantity, actual_unit: v.actualUnit,
@@ -503,6 +537,10 @@ export async function POST(req: Request) {
         if (routingError) { console.error("collection routing error:", routingError.message); return bad("Collection saved, but its routing could not be saved.", 500); }
         await audit(db, adminUserId, "collection:route", "collection", v.collectionId,
           `Collection ${data[0].reference} routed; status ${data[0].status}, priority ${v.priority}.`);
+        await sendVendorAlert(db, pickupPlannedAlert(
+          { id: v.collectionId, reference: previous.reference, vendorAccountId: previous.vendor_account_id },
+          { status: previous.status, plannedDate: previous.planned_date, plannedTime: previous.planned_time },
+          { status: v.status, plannedDate: v.plannedDate, plannedTime: v.plannedTime }));
         return NextResponse.json(
           { ok: true, collection: { id: data[0].id, status: data[0].status } }, noStore);
       }
@@ -511,7 +549,9 @@ export async function POST(req: Request) {
         if ("error" in parsed) return bad(parsed.error);
         const { ids, fields } = parsed.value;
         const { data: found, error: lookupError } = await db
-          .from("tearx_collection_requests").select("id").in("id", ids);
+          .from("tearx_collection_requests")
+          .select("id, reference, status, planned_date, planned_time, vendor_account_id")
+          .in("id", ids);
         if (lookupError) { console.error("bulk lookup error:", lookupError.message); return bad("Could not load the collection requests.", 500); }
         if ((found || []).length !== ids.length) {
           return bad("One or more collection requests were not found.", 404);
@@ -569,6 +609,15 @@ export async function POST(req: Request) {
         }
         await audit(db, adminUserId, "collection:bulk", "collection", null,
           `Bulk updated ${ids.length} collection request${ids.length === 1 ? "" : "s"}${fields.status ? `; status ${fields.status}` : ""}.`);
+        // One alert per linked vendor whose own plan really changed.
+        await sendVendorAlerts(db, (found || []).map((c) => pickupPlannedAlert(
+          { id: c.id, reference: c.reference, vendorAccountId: c.vendor_account_id },
+          { status: c.status, plannedDate: c.planned_date, plannedTime: c.planned_time },
+          {
+            status: ("status" in fields ? fields.status : c.status) as string,
+            plannedDate: ("plannedDate" in fields ? fields.plannedDate : c.planned_date) as string | null,
+            plannedTime: ("plannedTime" in fields ? fields.plannedTime : c.planned_time) as string | null,
+          })));
         return NextResponse.json({ ok: true, updated: ids.length }, noStore);
       }
       case "batch:create":
@@ -605,6 +654,17 @@ export async function POST(req: Request) {
           p_order_id: orderId, p_admin: adminUserId,
         });
         if (error) return coinsRpcFailure(error, "Could not distribute this order's coins.");
+        // Alert each credited vendor from their own ledger row only.
+        const settlementId = (data as { settlement_id?: string } | null)?.settlement_id;
+        if (settlementId) {
+          const { data: ledger } = await db.from("tearx_coin_ledger")
+            .select("id, vendor_account_id, coins, order_reference")
+            .eq("settlement_id", settlementId).eq("entry_type", "order_credit");
+          await sendVendorAlerts(db, (ledger || []).map((e) => coinsCreditedAlert({
+            id: e.id, vendorAccountId: e.vendor_account_id,
+            coins: Number(e.coins), orderReference: e.order_reference,
+          })));
+        }
         return NextResponse.json({ ok: true, coins: data }, noStore);
       }
       case "coins:adjust": {
@@ -634,7 +694,148 @@ export async function POST(req: Request) {
           p_id: redemptionId, p_action: body.decision, p_admin: adminUserId,
         });
         if (error) return coinsRpcFailure(error, "Could not update the redemption request.");
+        const r = data as { id: string; vendor_account_id: string; coins: number; status: string } | null;
+        if (r) await sendVendorAlert(db, redemptionAlert({
+          id: r.id, vendorAccountId: r.vendor_account_id,
+          coins: Number(r.coins), status: r.status,
+        }));
         return NextResponse.json({ ok: true, coins: data }, noStore);
+      }
+
+      case "qr:issue":
+      case "qr:revoke": {
+        const accountId = uuid(body.accountId);
+        if (!accountId) return bad("Invalid vendor account.");
+        const { data: account } = await db.from("tearx_vendor_accounts")
+          .select("id, approval_status").eq("id", accountId).maybeSingle();
+        if (!account) return bad("Vendor account not found.", 404);
+        if (body.action === "qr:revoke") {
+          const { data, error } = await db.from("tearx_vendor_qr_cards")
+            .update({ revoked_at: now() }).eq("vendor_account_id", accountId)
+            .select("vendor_account_id, token, issued_at, revoked_at");
+          if (error) { console.error("qr revoke error:", error.message); return bad("Could not revoke the QR card.", 500); }
+          if (!data?.length) return bad("This vendor has no QR card yet.", 404);
+          await audit(db, adminUserId, "qr:revoke", "account", accountId, "Vendor QR card revoked.");
+          return NextResponse.json({ ok: true, card: data[0] }, noStore);
+        }
+        if (account.approval_status !== "approved") {
+          return bad("Only an approved vendor gets a QR card.", 409);
+        }
+        const { data: existing } = await db.from("tearx_vendor_qr_cards")
+          .select("vendor_account_id, token, issued_at, revoked_at")
+          .eq("vendor_account_id", accountId).maybeSingle();
+        if (existing && !existing.revoked_at) {
+          return NextResponse.json({ ok: true, card: existing }, noStore);
+        }
+        // A revoked card is reissued with a FRESH token, so old prints stay dead.
+        const fields = { token: randomUUID(), issued_at: now(), revoked_at: null };
+        const { data, error } = existing
+          ? await db.from("tearx_vendor_qr_cards").update(fields)
+              .eq("vendor_account_id", accountId)
+              .select("vendor_account_id, token, issued_at, revoked_at")
+          : await db.from("tearx_vendor_qr_cards")
+              .insert({ vendor_account_id: accountId, ...fields })
+              .select("vendor_account_id, token, issued_at, revoked_at");
+        if (error || !data?.length) { console.error("qr issue error:", error?.message); return bad("Could not issue the QR card.", 500); }
+        await audit(db, adminUserId, "qr:issue", "account", accountId,
+          existing ? "Vendor QR card reissued with a fresh token." : "Vendor QR card issued.");
+        return NextResponse.json({ ok: true, card: data[0] }, noStore);
+      }
+      case "batch:public": {
+        const batchId = uuid(body.batchId);
+        if (!batchId || typeof body.enabled !== "boolean") return bad("Invalid batch public setting.");
+        const { data, error } = await db.from("tearx_production_batches")
+          .update({ public_enabled: body.enabled, updated_at: now() })
+          .eq("id", batchId).select("id, code, public_enabled");
+        if (error) { console.error("batch public error:", error.message); return bad("Could not change the public batch page.", 500); }
+        if (!data?.length) return bad("Production batch not found.", 404);
+        await audit(db, adminUserId, "batch:public", "batch", batchId,
+          `Batch ${data[0].code} public page ${body.enabled ? "enabled" : "disabled"}.`);
+        return NextResponse.json({ ok: true, batch: data[0] }, noStore);
+      }
+      case "batch:output": {
+        const batchId = uuid(body.batchId);
+        const slug = typeof body.productSlug === "string" ? body.productSlug : "";
+        const qty = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 1000000 ? v : null;
+        const planned = qty(body.plannedQty), ready = qty(body.readyQty), damaged = qty(body.damagedQty);
+        const note = body.note === null || body.note === undefined || body.note === "" ? null
+          : typeof body.note === "string" && body.note.trim().length <= 500 ? body.note.trim() : undefined;
+        if (!batchId || !slug || planned === null || ready === null || damaged === null || note === undefined) {
+          return bad("Batch output needs a batch, a real product and whole quantities of 0 or more.");
+        }
+        const [{ data: batch }, { data: product }, { data: existing }] = await Promise.all([
+          db.from("tearx_production_batches").select("id, code").eq("id", batchId).maybeSingle(),
+          db.from("ecobrew_products").select("slug, name").eq("slug", slug).maybeSingle(),
+          db.from("tearx_batch_outputs").select("applied_qty")
+            .eq("batch_id", batchId).eq("product_slug", slug).maybeSingle(),
+        ]);
+        if (!batch) return bad("Production batch not found.", 404);
+        if (!product) return bad("That product is not in the store catalogue.", 404);
+        if (existing && ready < Number(existing.applied_qty)) {
+          return bad(`Ready cannot go below the ${existing.applied_qty} unit(s) already applied to store stock.`, 409);
+        }
+        const { error } = await db.from("tearx_batch_outputs").upsert({
+          batch_id: batchId, product_slug: slug, planned_qty: planned,
+          ready_qty: ready, damaged_qty: damaged, note, updated_at: now(),
+        }, { onConflict: "batch_id,product_slug" });
+        if (error) { console.error("batch output error:", error.message); return bad("Could not save the batch output.", 500); }
+        await audit(db, adminUserId, "batch:output", "batch", batchId,
+          `Batch ${batch.code} output saved for ${slug}: planned ${planned}, ready ${ready}, damaged ${damaged}.`);
+        return NextResponse.json({ ok: true }, noStore);
+      }
+      case "batch:apply-stock": {
+        const batchId = uuid(body.batchId);
+        if (!batchId) return bad("Invalid production batch.");
+        const initialize = Array.isArray(body.initializeSlugs)
+          ? body.initializeSlugs.filter((x): x is string => typeof x === "string").slice(0, 100) : [];
+        const { data, error } = await db.rpc("tearx_batch_apply_stock", {
+          p_batch_id: batchId, p_admin: adminUserId, p_initialize_slugs: initialize,
+        });
+        if (error) {
+          const code = (error.message || "").trim();
+          if (code === "untracked_stock") return bad("A product in this batch has no tracked store count. Tick its initialize box only if the store count should start at the units applied now — nothing was applied.", 409);
+          if (code === "batch_not_found") return bad("Production batch not found.", 404);
+          console.error("batch apply error:", error.message);
+          return bad("Could not apply batch stock — nothing was changed.", 500);
+        }
+        return NextResponse.json({ ok: true, result: data }, noStore);
+      }
+      case "shop-order:status": {
+        const shopOrderId = uuid(body.shopOrderId);
+        if (!shopOrderId || !(SHOP_ORDER_STATUSES as readonly string[]).includes(body.status as string)) {
+          return bad("Invalid shop order or status.");
+        }
+        const { data, error } = await db.rpc("tearx_shop_order_transition", {
+          p_id: shopOrderId, p_status: body.status, p_admin: adminUserId,
+        });
+        if (error) {
+          const code = (error.message || "").trim();
+          if (code === "insufficient_stock") return bad("Tracked store stock is below this order, so it was not approved and no stock moved. Make or apply more stock first, or keep it in review.", 409);
+          if (code === "invalid_transition") return bad("That shop order cannot move there from its current stage — refresh and check.", 409);
+          if (code === "shop_order_not_found") return bad("Shop order not found.", 404);
+          console.error("shop order transition error:", error.message);
+          return bad("Could not move the shop order — nothing was changed.", 500);
+        }
+        return NextResponse.json({ ok: true, result: data }, noStore);
+      }
+      case "shop-order:note": {
+        const shopOrderId = uuid(body.shopOrderId);
+        const adminNote = body.adminNote === null || body.adminNote === "" ? null
+          : typeof body.adminNote === "string" && body.adminNote.trim().length <= 1000 ? body.adminNote.trim() : undefined;
+        const followUp = body.followUpDate === null || body.followUpDate === "" ? null
+          : typeof body.followUpDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.followUpDate) ? body.followUpDate : undefined;
+        if (!shopOrderId || adminNote === undefined || followUp === undefined) return bad("Invalid shop order note.");
+        const { data: order } = await db.from("tearx_shop_orders")
+          .select("id, reference").eq("id", shopOrderId).maybeSingle();
+        if (!order) return bad("Shop order not found.", 404);
+        const { error } = await db.from("tearx_vendor_admin_meta").upsert({
+          entity_type: "shop_order", entity_id: shopOrderId,
+          admin_note: adminNote, follow_up_date: followUp, updated_at: now(),
+        }, { onConflict: "entity_type,entity_id" });
+        if (error) { console.error("shop order note error:", error.message); return bad("Could not save the private note.", 500); }
+        await audit(db, adminUserId, "shop-order:note", "shop_order", shopOrderId,
+          `Shop order ${order.reference} private note or follow-up updated.`);
+        return NextResponse.json({ ok: true }, noStore);
       }
       default:
         return bad("Unknown action.");

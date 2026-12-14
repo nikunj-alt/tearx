@@ -14,6 +14,7 @@ import { LayoutGrid, ShoppingBag, Package, Users as UsersIcon, Star, Inbox, Stor
 import { useAuth } from "@/components/auth/AuthProvider";
 import AccountModal from "@/components/auth/AccountModal";
 import BrandLogo from "@/components/ui/BrandLogo";
+import VendorNextPack, { VendorBadges, type NextPackView } from "@/components/admin/VendorNextPack";
 import { categoryLabels } from "@/lib/data/products";
 import { CONTENT_EDITOR_GROUPS, CONTENT_FIELDS, type SiteContent } from "@/lib/site-content";
 import { MAX_FREE_SHIPPING_THRESHOLD_INR, MAX_LOW_STOCK_THRESHOLD, MAX_SHIPPING_FEE_INR, MAX_STOCK_COUNT, storeRulesFromContent } from "@/lib/store-rules";
@@ -685,7 +686,7 @@ type VCollection = VendorSubmissions["collections"][number];
 type VRetailer = VendorSubmissions["retailers"][number];
 type VAccount = NonNullable<VendorSubmissions["accounts"]>[number];
 type VBatch = NonNullable<VendorSubmissions["batches"]>[number];
-type VendorView = "overview" | "collections" | "route" | "agenda" | "accounts" | "coins" | "signups" | "shops" | "batches" | "activity";
+type VendorView = "overview" | "collections" | "route" | "agenda" | "accounts" | "coins" | "signups" | "shops" | "batches" | "activity" | NextPackView;
 type Quick = "all" | "new" | "today" | "tomorrow" | "overdue" | "unassigned" | "unscheduled" | "high" | "week" | "collected";
 
 const COLLECTION_LABELS: Record<CollectionStatus, string> = {
@@ -1090,6 +1091,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
         {detailList([["Email", a.email], ["Used patti", a.dailyQuantity], ["Collection time", a.collectionTime], ["Follow-up", a.followUpDate ? formatDateOnly(a.followUpDate) : null]])}
         <a className="mt-2 inline-block text-xs font-semibold text-[var(--a-accent)] underline" href={`mailto:${encodeURIComponent(a.email)}`}>Email {a.email}</a>
         {dupeWarning(a.phone)}
+        <VendorBadges grams={v.nextPack?.vendorGrams.find((g) => g.vendorAccountId === a.id)?.grams ?? 0} />
         <h3 className={`${vEyebrow} mt-5`}>Their collections</h3>
         {own.length ? <ul className="mt-2 space-y-1.5 text-sm">{own.map((c) => (
           <li key={c.id} className="flex flex-wrap items-center gap-2">
@@ -1172,6 +1174,10 @@ function Vendors({ d, act, notify, retry, refreshing }: {
     { id: "accounts", label: "Accounts", n: v.counts.accounts }, { id: "coins", label: "Coins" },
     { id: "signups", label: "Signups", n: v.counts.signups },
     { id: "shops", label: "Shops", n: v.counts.retailers }, { id: "batches", label: "Batches", n: v.counts.batches ?? batches.length },
+    { id: "proofs", label: "Proofs", n: v.nextPack?.photos.length },
+    { id: "qr", label: "QR cards" }, { id: "stock", label: "Stock planner" },
+    { id: "shopOrders", label: "Shop orders", n: v.nextPack?.shopOrders.length },
+    { id: "analytics", label: "Analytics" },
     { id: "activity", label: "Activity", n: v.counts.audit ?? audit.length },
   ];
   const QUICKS: Array<{ id: Quick; label: string }> = [
@@ -1848,6 +1854,10 @@ function Vendors({ d, act, notify, retry, refreshing }: {
         {!filteredBatches.length && empty("No production batches yet.")}
       </div>
     </>}
+
+    {(view === "proofs" || view === "qr" || view === "stock" || view === "shopOrders" || view === "analytics") && (
+      <VendorNextPack view={view} v={v} run={run} notify={notify} retry={retry} />
+    )}
 
     {view === "activity" && (
       !filteredAudit.length ? empty("No admin activity recorded yet — approvals, plans, batches and notes will appear here.")
