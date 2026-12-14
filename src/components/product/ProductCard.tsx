@@ -13,13 +13,17 @@ export default function ProductCard({ product }: { product: Product }) {
   const c = useSiteContent();
   const { addItem, openCart } = useCart();
   return (
-    <article className="group flex flex-col overflow-hidden rounded-biophilic bg-white/70 shadow-soft ring-1 ring-leaf-deep/8 transition-all duration-300 hover:-translate-y-1 hover:shadow-natural">
+    <article
+      onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect();
+        e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
+        e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`); }}
+      className="spot-card group flex flex-col overflow-hidden rounded-biophilic border border-black/5 bg-white/70 shadow-soft transition-[transform,box-shadow,border-color] duration-200 [transition-timing-function:var(--ease-out)] hover:-translate-y-0.5 hover:border-leaf-deep/25 hover:shadow-natural motion-reduce:transform-none">
       <Link href={`/products/${product.slug}`} className="relative block aspect-square overflow-hidden bg-kraft">
         <Image
           src={product.image}
           alt={product.name}
           fill
-          className="object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+          className="object-cover transition-transform duration-500 [transition-timing-function:var(--ease-out)] group-hover:scale-[1.03] motion-reduce:transform-none"
         />
         {!product.inStock && (
           <span className="absolute left-4 top-4 rounded-full bg-soil/85 px-3 py-1 text-xs font-medium text-oat">
@@ -28,7 +32,7 @@ export default function ProductCard({ product }: { product: Product }) {
         )}
       </Link>
       <div className="flex flex-1 flex-col p-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-tea">
+        <p className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--tea-ink)]">
           {categoryLabel(c, product.category, categoryLabels[product.category])}
         </p>
         <h3 className="mt-2 font-display text-[1.35rem] font-medium text-leaf-deep">
@@ -38,7 +42,7 @@ export default function ProductCard({ product }: { product: Product }) {
           {product.shortDescription}
         </p>
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-leaf-deep/10 pt-4">
-          <span className="font-display text-xl font-bold text-leaf-deep">
+          <span className="font-mono text-lg font-medium tracking-tight text-leaf-deep">
             {formatINR(product.price)}
           </span>
           <div className="flex items-center gap-2">
@@ -46,13 +50,13 @@ export default function ProductCard({ product }: { product: Product }) {
               type="button"
               disabled={!product.inStock}
               onClick={() => { addItem(product.slug); openCart(); }}
-              className="min-h-11 rounded-full bg-leaf-deep px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-sprout-dark disabled:cursor-not-allowed disabled:opacity-50"
+              className="min-h-11 rounded-full bg-leaf-deep px-4 py-2 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.16)] transition-[background-color,transform] duration-200 [transition-timing-function:var(--ease-out)] hover:bg-sprout-dark active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {product.inStock ? c.product_add_to_cart : c.product_back_soon}
             </button>
             <Link
               href={`/products/${product.slug}`}
-              className="inline-flex min-h-11 items-center text-sm font-semibold text-tea hover:underline"
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-[var(--tea-ink)] hover:underline"
             >
               {c.product_view_label}
             </Link>

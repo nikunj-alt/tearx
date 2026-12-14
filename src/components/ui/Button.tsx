@@ -5,9 +5,9 @@ type Size = "sm" | "md" | "lg";
 
 const variants: Record<Variant, string> = {
   primary:
-    "bg-leaf-deep text-white hover:bg-sprout-dark border border-transparent transition-all duration-300 hover:-translate-y-0.5 hover:shadow-natural",
+    "bg-leaf-deep text-white hover:bg-sprout-dark border border-transparent shadow-[inset_0_1px_0_rgb(255_255_255/0.16)] transition-[background-color,transform,box-shadow] duration-200 [transition-timing-function:var(--ease-out)] hover:-translate-y-0.5 hover:shadow-natural active:scale-[0.97]",
   outline:
-    "border border-leaf-deep/30 text-leaf-deep hover:border-tea hover:text-tea hover:bg-white/50 transition-all duration-300",
+    "border border-leaf-deep/25 text-leaf-deep hover:border-leaf-deep/60 hover:bg-white/60 transition-[background-color,border-color,transform] duration-200 [transition-timing-function:var(--ease-out)] active:scale-[0.97]",
   ghost: "text-moss hover:bg-white/50 hover:text-leaf-deep",
 };
 

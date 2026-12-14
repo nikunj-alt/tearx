@@ -4,6 +4,7 @@ import React, { useState, Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAV_LINKS } from "@/lib/constants";
+import { Globe } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import CartCount from "@/components/cart/CartCount";
 import { CartIcon } from "@/components/icons";
@@ -37,7 +38,7 @@ export default function Header() {
   return (
     <>
       <header className="sticky top-3 z-40 px-3 sm:px-6">
-        <div className="glass-strong mx-auto flex h-16 max-w-7xl items-center justify-between rounded-full border border-white/40 px-4 sm:px-6 shadow-natural backdrop-blur-xl transition-all">
+        <div className="glass-strong mx-auto flex h-16 max-w-7xl items-center justify-between rounded-full border border-black/5 px-4 sm:px-6 shadow-soft backdrop-blur-md transition-all">
           
           {/* Left: Brand Logo & Title with live green dot */}
           <div className="flex items-center gap-3">
@@ -51,7 +52,7 @@ export default function Header() {
                 <span className="font-display text-lg font-bold tracking-tight text-soil">
                   {c.store_name}
                 </span>
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse ml-0.5" title="Online" />
+                <span className="h-2 w-2 rounded-full bg-emerald-500 ml-0.5" title="Online" />
               </div>
             </Link>
           </div>
@@ -103,7 +104,7 @@ export default function Header() {
               className="hidden lg:flex items-center gap-1 rounded-full bg-white/60 hover:bg-white px-3 py-1.5 text-xs font-semibold text-soil border border-black/5 shadow-sm transition-all"
               title="Change Language"
             >
-              <span>🌐</span>
+              <Globe size={14} strokeWidth={1.5} aria-hidden />
               <span>{isHindi ? "हिंदी" : "Eng"}</span>
             </button>
 
@@ -288,10 +289,10 @@ function ActiveNavLinks() {
           <Link
             key={link.href}
             href={link.href}
-            className={`transition-colors py-1 ${
-              isActive
-                ? "text-leaf-deep font-bold border-b-2 border-leaf-deep"
-                : "text-stone hover:text-leaf-deep"
+            data-active={isActive}
+            aria-current={isActive ? "page" : undefined}
+            className={`nav-underline py-1 transition-colors duration-200 ${
+              isActive ? "text-leaf-deep font-bold" : "text-stone hover:text-leaf-deep"
             }`}
           >
             {navLabel(link.href, link.label, hindi, c)}

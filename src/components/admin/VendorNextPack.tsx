@@ -23,12 +23,12 @@ export type NextPackView = "proofs" | "qr" | "stock" | "shopOrders" | "analytics
 type Run = (key: string, body: unknown, done: string) => Promise<boolean>;
 interface Props { v: VendorSubmissions; run: Run; notify: (m: string) => void; retry: () => void }
 
-const card = "rounded-2xl border border-[var(--a-border)] bg-[var(--a-card)] p-5 shadow-[0_1px_2px_rgba(11,61,46,0.05),0_16px_36px_-28px_rgba(11,61,46,0.45)]";
+const card = "rounded-xl border border-[var(--a-border)] bg-[var(--a-card)] p-5 shadow-[0_1px_2px_rgb(16_29_23/0.04)]";
 const input = "min-h-11 w-full rounded-lg border border-[var(--a-border)] bg-[var(--a-card)] px-3.5 py-2.5 text-sm text-[var(--a-text)] outline-none placeholder:text-[var(--a-muted)] focus:border-[#176B52]";
-const gold = "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0B3D2E] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#176B52] disabled:cursor-not-allowed disabled:opacity-50";
-const ghost = "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-[var(--a-border)] bg-[var(--a-card)] px-4 py-2 text-xs font-semibold text-[var(--a-text)] transition hover:bg-[var(--a-soft)] disabled:cursor-not-allowed disabled:opacity-40";
+const gold = "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#145C46] px-5 py-2.5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.16)] hover:bg-[#176B52] disabled:cursor-not-allowed disabled:opacity-50";
+const ghost = "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-[var(--a-border)] bg-[var(--a-card)] px-4 py-2 text-[13px] font-medium text-[var(--a-text)] hover:bg-[var(--a-soft)] disabled:cursor-not-allowed disabled:opacity-40";
 const label = "block text-xs font-medium text-[var(--a-muted)]";
-const eyebrow = "text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--a-muted)]";
+const eyebrow = "font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--a-muted)]";
 const titleCase = (s: string) => (s ? s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Unknown");
 const inr = (n: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(n);
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c] as string));
@@ -36,14 +36,14 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 
 function Bars({ rows }: { rows: Array<{ label: string; value: number; note?: string }> }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
-  return <div className="space-y-3">{rows.map((r) => (
-    <div key={r.label}>
-      <div className="mb-1 flex justify-between gap-3 text-xs">
-        <span className="text-[var(--a-muted)]">{r.label}</span>
-        <span className="font-bold text-[var(--a-accent)]">{r.note ?? r.value}</span>
-      </div>
-      <div className="h-2.5 overflow-hidden rounded-full bg-[var(--a-soft)]">
-        <div className="h-full rounded-full bg-[#176B52]" style={{ width: `${Math.max(0, (r.value / max) * 100)}%` }} />
+  /* Every value is printed next to its label — the bar is only a visual
+     aid, never the only way to read the number. */
+  return <div className="space-y-2.5">{rows.map((r) => (
+    <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3">
+      <span className="text-[13px] text-[var(--a-muted)]">{r.label}</span>
+      <span className="font-mono text-[13px] font-medium">{r.note ?? r.value}</span>
+      <div aria-hidden className="col-span-2 mt-1 h-1.5 overflow-hidden rounded-sm bg-[var(--a-soft)]">
+        <div className="h-full rounded-sm bg-[#176B52]" style={{ width: `${Math.max(0, (r.value / max) * 100)}%` }} />
       </div>
     </div>))}</div>;
 }
@@ -71,10 +71,10 @@ async function printCard(title: string, sub: string, url: string, foot: string) 
   if (!win) return;
   win.document.write(`<!doctype html><title>${esc(title)} — TeaRX</title>
     <style>body{font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:32px}
-    .c{width:340px;border-radius:28px;background:#0B3D2E;color:#fff;padding:28px;text-align:center}
-    .e{letter-spacing:.22em;font-size:10px;font-weight:900;color:#D9A441;text-transform:uppercase}
+    .c{width:340px;border-radius:16px;background:#0B3D2E;color:#fff;padding:28px;text-align:center}
+    .e{letter-spacing:.22em;font-size:10px;font-weight:600;color:#D9A441;text-transform:uppercase}
     h1{font-size:26px;margin:10px 0 4px}.s{color:#cfe5da;font-size:13px}
-    img{background:#fff;border-radius:16px;padding:6px;margin:20px 0 12px}
+    img{background:#fff;border-radius:10px;padding:6px;margin:20px 0 12px}
     .f{font-size:12px;color:#cfe5da;line-height:1.5}.u{font-size:10px;color:#9fc3b2;word-break:break-all}</style>
     <div class="c"><div class="e">TeaRX</div><h1>${esc(title)}</h1><div class="s">${esc(sub)}</div>
     <img src="${src}" width="240" height="240" alt="QR code">
@@ -90,7 +90,7 @@ export function VendorBadges({ grams }: { grams: number }) {
       {grams > 0 ? `${formatKg(grams)} collected (kg/g)` : "No kg/g weight recorded yet"}
     </span>
     {badges.map((b) => (
-      <span key={b.id} className="rounded-full bg-[#FEF3C7] px-2.5 py-1 text-[10px] font-black uppercase tracking-wide text-[#92400E]">{b.label}</span>
+      <span key={b.id} className="rounded-md bg-[var(--a-warn-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--a-warn)]">{b.label}</span>
     ))}
     {badges.length > 0 && <span className="text-[var(--a-muted)]">recognition only, no money benefit</span>}
   </p>;
@@ -145,7 +145,7 @@ function Proofs({ v, notify, retry }: Props) {
       const mine = pack.photos.filter((p) => p.collectionId === c.id);
       return <article key={c.id} className={card}>
         <div className="flex flex-wrap items-center gap-2.5">
-          <p className="font-black">{c.reference}</p>
+          <p className="font-semibold">{c.reference}</p>
           <span className="text-xs text-[var(--a-muted)]">{c.fullName} · {c.area} · {titleCase(c.status)} · {mine.length} photo(s)</span>
           <span className="ml-auto flex gap-2">
             <button className={ghost} onClick={() => show(c.id)}>{open === c.id ? "Hide" : "View photos"}</button>
@@ -202,7 +202,7 @@ function QrCards({ v, run }: Props) {
       </p>
     </div>
     <section aria-label="Vendor QR cards">
-      <h2 className="mb-3 font-black">Vendor cards</h2>
+      <h2 className="mb-3 font-semibold">Vendor cards</h2>
       <div className="grid gap-3 lg:grid-cols-2">
         {accounts.map((a) => {
           const c = pack.qrCards.find((x) => x.vendorAccountId === a.id);
@@ -211,7 +211,7 @@ function QrCards({ v, run }: Props) {
             <div className="flex flex-wrap gap-4">
               {live && <QrImage url={vendorQrUrl(c.token)} alt={`QR card for ${a.stallName}`} />}
               <div className="min-w-52 flex-1">
-                <p className="font-black">{a.stallName}</p>
+                <p className="font-semibold">{a.stallName}</p>
                 <p className="text-xs text-[var(--a-muted)]">{a.fullName} · {a.city} · {titleCase(a.approvalStatus)}
                   {c ? c.revokedAt ? " · card revoked" : " · card live" : " · no card yet"}</p>
                 <VendorBadges grams={gramsOf(a.id)} />
@@ -223,7 +223,7 @@ function QrCards({ v, run }: Props) {
                   {live && <>
                     <button className={gold} onClick={() => printCard(a.stallName, `Approved TeaRX chai vendor · ${a.city}`, vendorQrUrl(c.token), "Scan to see this stall's TeaRX vendor card.")}>Print card</button>
                     <a className={ghost} href={vendorQrUrl(c.token)} target="_blank" rel="noreferrer">Open page</a>
-                    <button className={`${ghost} !text-[#DC2626]`} onClick={() => run(`qr:${a.id}`, { action: "qr:revoke", accountId: a.id }, "QR card revoked.")}>Revoke</button>
+                    <button className={`${ghost} !text-[var(--a-bad)]`} onClick={() => run(`qr:${a.id}`, { action: "qr:revoke", accountId: a.id }, "QR card revoked.")}>Revoke</button>
                   </>}
                   {a.approvalStatus !== "approved" && <p className="text-xs text-[var(--a-muted)]">Approve this vendor first.</p>}
                 </div>
@@ -235,7 +235,7 @@ function QrCards({ v, run }: Props) {
       {!accounts.length && <Empty>No vendor accounts match.</Empty>}
     </section>
     <section aria-label="Batch QR cards">
-      <h2 className="mb-3 font-black">Batch cards</h2>
+      <h2 className="mb-3 font-semibold">Batch cards</h2>
       <div className="grid gap-3 lg:grid-cols-2">
         {batches.map((b) => {
           const p = pack.batchPublic.find((x) => x.batchId === b.id);
@@ -245,7 +245,7 @@ function QrCards({ v, run }: Props) {
             <div className="flex flex-wrap gap-4">
               <QrImage url={url} alt={`QR code for batch ${b.code}`} />
               <div className="min-w-52 flex-1">
-                <p className="font-black">{b.code}</p>
+                <p className="font-semibold">{b.code}</p>
                 <p className="text-xs text-[var(--a-muted)]">{b.batchDate} · {titleCase(b.status)} · public page {p.publicEnabled ? "on" : "off"}</p>
                 <p className="mt-2 text-xs leading-relaxed text-[var(--a-muted)]">
                   Shows code, date, status, products entered as ready, and the areas and recorded weight of linked collected patti. No people or notes.
@@ -277,19 +277,19 @@ function Stock({ v, run, notify }: Props) {
   const productOf = (slug: string) => pack.products.find((p) => p.slug === slug);
   return <div className="space-y-6">
     <section className={card} aria-label="Store stock">
-      <h2 className="font-black">Store stock, honestly</h2>
+      <h2 className="font-semibold">Store stock, honestly</h2>
       <p className="mt-1 text-xs text-[var(--a-muted)]">Current tracked count and ready batch units are kept separate until you apply them. “Not counted” means the store does not track that product — it is not zero.</p>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-2 divide-y divide-[var(--a-border)]">
         {pack.products.map((p) => {
           const r = stockReading(p.stockCount, pack.batchOutputs.filter((o) => o.productSlug === p.slug));
-          return <div key={p.slug} className="rounded-xl bg-[var(--a-soft)] p-4">
-            <p className="font-semibold">{p.name}</p>
-            <p className="mt-1 text-2xl font-black">{r.tracked ? r.storeStock : "Not counted"}</p>
-            <p className="mt-1 text-xs text-[var(--a-muted)]">
-              in store · {r.unappliedReady} ready in batches, unapplied
+          return <div key={p.slug} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3">
+            <p className="min-w-44 flex-1 text-sm font-medium">{p.name}</p>
+            <p className="text-xs text-[var(--a-muted)]">
+              {r.unappliedReady} ready in batches, unapplied
               {r.stockLeftIfApplied !== null && r.unappliedReady > 0 ? ` · ${r.stockLeftIfApplied} if applied` : ""}
               {" · "}{p.inStock ? "sellable" : "not sellable"}
             </p>
+            <p className="ml-auto font-mono text-[15px] font-medium">{r.tracked ? r.storeStock : "Not counted"}</p>
           </div>;
         })}
       </div>
@@ -301,7 +301,7 @@ function Stock({ v, run, notify }: Props) {
       const untracked = unapplied.filter((o) => productOf(o.productSlug)?.stockCount === null);
       return <article key={b.id} className={card}>
         <div className="flex flex-wrap items-center gap-2.5">
-          <p className="font-black">{b.code}</p>
+          <p className="font-semibold">{b.code}</p>
           <span className="text-xs text-[var(--a-muted)]">{b.batchDate} · {titleCase(b.status)}</span>
         </div>
         <div className="mt-4 space-y-3">
@@ -362,7 +362,7 @@ function Stock({ v, run, notify }: Props) {
       </article>;
     })}
     {pack.stockMovements.length > 0 && <section className={card} aria-label="Stock movements">
-      <h2 className="font-black">Stock movements</h2>
+      <h2 className="font-semibold">Stock movements</h2>
       <ul className="mt-3 space-y-1.5 text-sm">
         {pack.stockMovements.map((m) => <li key={m.id} className="flex flex-wrap gap-x-3">
           <b>{m.delta > 0 ? "+" : ""}{m.delta} {productOf(m.productSlug)?.name ?? m.productSlug}</b>
@@ -387,17 +387,17 @@ function ShopOrders({ v, run }: Props) {
       const list = pack.shopOrders.filter((o) => o.status === status);
       if (!list.length) return null;
       return <section key={status} aria-label={`${titleCase(status)} shop orders`}>
-        <h2 className="mb-3 flex items-center gap-2 font-black">{titleCase(status)}
+        <h2 className="mb-3 flex items-center gap-2 font-semibold">{titleCase(status)}
           <span className="rounded-full bg-[var(--a-soft)] px-2 py-0.5 text-[11px]">{list.length}</span></h2>
         <div className="space-y-3">{list.map((o) => {
           const seed = { adminNote: o.adminNote ?? "", followUpDate: o.followUpDate ?? "" };
           const t = drafts[o.id] ?? seed;
           return <article key={o.id} className={card}>
             <div className="flex flex-wrap items-center gap-2.5">
-              <p className="font-black">{o.businessName}</p>
+              <p className="font-semibold">{o.businessName}</p>
               <span className="text-xs font-semibold text-[var(--a-accent)]">{o.reference}</span>
               <span className="text-xs text-[var(--a-muted)]">{o.fullName} · {o.businessType} · {o.area} · {o.createdAt.slice(0, 10)}</span>
-              <span className="ml-auto text-lg font-black">{inr(o.totalInr)}</span>
+              <span className="ml-auto text-lg font-semibold">{inr(o.totalInr)}</span>
             </div>
             <p className="mt-1 text-xs text-[var(--a-muted)]">
               {o.phone}{o.email ? ` · ${o.email}` : ""}
@@ -417,7 +417,7 @@ function ShopOrders({ v, run }: Props) {
             {o.notes && <p className="mt-3 whitespace-pre-wrap rounded-lg bg-[var(--a-soft)] p-3 text-sm">{o.notes}</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               {(SHOP_ORDER_TRANSITIONS[o.status] ?? []).filter((s) => canTransitionShopOrder(o.status, s)).map((s) => (
-                <button key={s} className={s === "cancelled" ? `${ghost} !text-[#DC2626]` : gold}
+                <button key={s} className={s === "cancelled" ? `${ghost} !text-[var(--a-bad)]` : ["approved", "ready", "fulfilled"].includes(s) ? gold : ghost}
                   onClick={() => run(`shop:${o.id}`, { action: "shop-order:status", shopOrderId: o.id, status: s },
                     `Shop order ${o.reference} moved to ${titleCase(s)}.`)}>{titleCase(s)}</button>
               ))}
@@ -490,15 +490,15 @@ function AnalyticsView({ notify }: Props) {
       <Empty>Nothing recorded in this range yet — no collections, coins, shop enquiries, orders or batches. Charts appear when real rows do.</Empty>
     )}
     {state === "ready" && a && !analyticsIsEmpty(a) && <>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="a-sheet sm:grid-cols-2 lg:grid-cols-4">
         {[
           ["Chai patti collected", a.total_grams ? formatKg(Number(a.total_grams)) : "—", `${a.collected_count} dated collection(s)${a.bags ? ` · ${a.bags} bag(s)` : ""}${a.buckets ? ` · ${a.buckets} bucket(s)` : ""}`],
           ["Repeat vendors", String(a.repeat_vendors), `${a.vendors_collected} vendor(s) collected · ${a.approved_vendors} approved`],
           ["Coin liability", `${a.coins.liability_coins} coins`, `${inr(a.coins.liability_coins / 10)} still owed all-time · ${a.coins.held_coins} held`],
           ["Shop orders", String(a.shops.orders), `${a.shops.enquiries} enquiries${a.shops.orders_per_enquiry !== null ? ` · ${a.shops.orders_per_enquiry} orders per enquiry` : ""}`],
         ].map(([t, val, sub]) => (
-          <div key={t} className={card}><p className={eyebrow}>{t}</p>
-            <p className="mt-1.5 text-2xl font-black">{val}</p>
+          <div key={t} className="p-4"><p className={eyebrow}>{t}</p>
+            <p className="mt-1 font-mono text-[22px] font-medium leading-7 tracking-tight">{val}</p>
             <p className="mt-1 text-xs text-[var(--a-muted)]">{sub}</p></div>
         ))}
       </div>
@@ -506,14 +506,14 @@ function AnalyticsView({ notify }: Props) {
         {a.undated_collected_count} collected row(s) have no collected date ({formatKg(Number(a.undated_collected_grams))}), so they are not guessed into any day above.
       </p>}
       <div className="grid gap-3 lg:grid-cols-2">
-        <section className={card}><h2 className="mb-4 font-black">Collected by day</h2>
+        <section className={card}><h2 className="mb-4 font-semibold">Collected by day</h2>
           {a.collections_by_day.length
             ? <Bars rows={a.collections_by_day.map((d) => ({ label: d.date, value: Number(d.grams), note: `${formatKg(Number(d.grams))} · ${d.collections}` }))} />
             : <p className="text-sm text-[var(--a-muted)]">No dated collections in this range.</p>}</section>
-        <section className={card}><h2 className="mb-4 font-black">Collection requests, by current stage</h2>
+        <section className={card}><h2 className="mb-4 font-semibold">Collection requests, by current stage</h2>
           <Bars rows={["new", "scheduled", "collected", "closed"].map((s) => ({ label: titleCase(s), value: a.funnel[s] ?? 0 }))} />
           <p className="mt-3 text-xs text-[var(--a-muted)]">{a.funnel.requests ?? 0} request(s) created in this range.</p></section>
-        <section className={card}><h2 className="mb-4 font-black">TeaRX Coins</h2>
+        <section className={card}><h2 className="mb-4 font-semibold">TeaRX Coins</h2>
           <Bars rows={[
             { label: "Credited", value: a.coins.credited, note: `${a.coins.credited} coins` },
             { label: "Redeemed and paid", value: a.coins.redeemed_paid, note: `${a.coins.redeemed_paid} coins` },
@@ -522,7 +522,7 @@ function AnalyticsView({ notify }: Props) {
           {a.coins.by_day.length > 0 && <div className="mt-5"><p className={eyebrow}>Credited by day</p>
             <div className="mt-2"><Bars rows={a.coins.by_day.map((d) => ({ label: d.date, value: d.credited, note: `${d.credited}` }))} /></div></div>}
         </section>
-        <section className={card}><h2 className="mb-4 font-black">Shops</h2>
+        <section className={card}><h2 className="mb-4 font-semibold">Shops</h2>
           <Bars rows={[
             { label: "Enquiries", value: a.shops.enquiries },
             { label: "Orders", value: a.shops.orders },
@@ -531,7 +531,7 @@ function AnalyticsView({ notify }: Props) {
           <p className="mt-3 text-xs text-[var(--a-muted)]">
             {inr(Number(a.shops.order_total_inr))} of non-cancelled order requests at snapshot prices. Orders per enquiry is a same-range ratio, not a tracked cohort.
           </p></section>
-        <section className={card}><h2 className="mb-4 font-black">Batches in range</h2>
+        <section className={card}><h2 className="mb-4 font-semibold">Batches in range</h2>
           <Bars rows={[
             { label: "Planned units", value: a.batches.planned_qty },
             { label: "Ready", value: a.batches.ready_qty },
@@ -540,7 +540,7 @@ function AnalyticsView({ notify }: Props) {
           ]} />
           <p className="mt-3 text-xs text-[var(--a-muted)]">{a.batches.count} batch(es)
             {Object.entries(a.batches.by_status).map(([s, n]) => ` · ${titleCase(s)} ${n}`).join("")}</p></section>
-        <section className={card}><h2 className="mb-4 font-black">Store stock now</h2>
+        <section className={card}><h2 className="mb-4 font-semibold">Store stock now</h2>
           <ul className="space-y-2 text-sm">{a.stock.map((p) => (
             <li key={p.slug} className="flex flex-wrap justify-between gap-2">
               <span>{p.name}</span>

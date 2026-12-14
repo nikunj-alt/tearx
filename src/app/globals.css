@@ -30,11 +30,12 @@ body {
 html,
 body {
   max-width: 100%;
+  overflow-x: clip;
 }
 
 /* Soft neutral elevation (airy shadows) */
 @utility shadow-natural {
-  box-shadow: 0 24px 60px -18px hsl(160 20% 10% / 0.26);
+  box-shadow: 0 16px 40px -20px hsl(160 20% 10% / 0.22);
 }
 
 @utility shadow-soft {
@@ -132,15 +133,104 @@ html.high-contrast {
   }
 }
 
-/* TeaRX admin design system — UI/UX Pro Max app shell / Swiss minimal.
-   Scoped variables so admin system theme never changes the storefront. */
+/* TeaRX admin design system — calm operations shell (UI/UX Pro Max Swiss
+   minimal, density 8). Scoped variables so the admin system theme never
+   changes the storefront. Warm cream / deep tea green surfaces with subtle
+   elevation (never flat pure white/black), 1px hairline borders, one green
+   accent for primary actions and restrained gold for attention counts.
+   Motion tokens: entrances and micro-interactions use
+   cubic-bezier(0.22, 1, 0.36, 1) (no linear/default ease); the CSS
+   equivalent of a stiff spring here is a 200ms transform on that curve.
+   Data screens get micro-interactions only — no entrance theatre, nothing
+   hidden before JS, and prefers-reduced-motion (above) disables it all. */
 .admin-shell {
-  --a-bg: #FAFAF9; --a-card: #FFFFFF; --a-text: #0C0A09; --a-muted: #475569;
-  --a-border: #D6D3D1; --a-soft: #F5F5F4; --a-accent: #A16207; color-scheme: light;
+  --a-bg: #F5F3EC; --a-card: #FCFBF7; --a-text: #14201A; --a-muted: #4C5B52;
+  --a-border: rgb(16 29 23 / 0.1); --a-soft: #ECE9DF; --a-accent: #8A5A07;
+  --a-ok: #14532D; --a-ok-bg: rgb(22 101 52 / 0.12);
+  --a-warn: #7C4A03; --a-warn-bg: rgb(161 98 7 / 0.14);
+  --a-bad: #8F1D1D; --a-bad-bg: rgb(185 28 28 / 0.1);
+  --a-info: #0B3D2E; --a-info-bg: rgb(23 107 82 / 0.12);
+  --a-ease: cubic-bezier(0.22, 1, 0.36, 1); color-scheme: light;
 }
 .admin-shell[data-admin-theme="dark"] {
-  --a-bg: #0C1210; --a-card: #131B17; --a-text: #F5F5F4; --a-muted: #A8B3AD;
-  --a-border: #2A3830; --a-soft: #1A241F; --a-accent: #D9A441; color-scheme: dark;
+  --a-bg: #0D1512; --a-card: #141E19; --a-text: #EDF2EE; --a-muted: #A9B8AE;
+  --a-border: rgb(255 255 255 / 0.1); --a-soft: #1C2921; --a-accent: #D9A441;
+  --a-ok: #86D3AC; --a-ok-bg: rgb(52 168 110 / 0.16);
+  --a-warn: #E8C078; --a-warn-bg: rgb(217 164 65 / 0.16);
+  --a-bad: #F0A3A3; --a-bad-bg: rgb(220 80 80 / 0.16);
+  --a-info: #9CD6BC; --a-info-bg: rgb(23 107 82 / 0.3); color-scheme: dark;
 }
+.admin-shell h1, .admin-shell h2, .admin-shell h3 {
+  font-family: var(--font-sans); letter-spacing: -0.02em; line-height: 1.2;
+}
+.admin-shell svg.lucide { stroke-width: 1.5; }
 .admin-shell :focus-visible { outline: 2px solid #176B52; outline-offset: 2px; }
-.admin-shell button, .admin-shell a { transition-duration: 200ms; }
+.admin-shell button, .admin-shell a {
+  transition: background-color 200ms var(--a-ease), border-color 200ms var(--a-ease),
+    color 200ms var(--a-ease), transform 200ms var(--a-ease);
+}
+.admin-shell button:active:not(:disabled) { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  .admin-shell .a-lift:hover { transform: translateY(-2px); }
+}
+/* One ruled sheet instead of a grid of floating stat cards: hairlines come
+   from the 1px gap, so columns stay aligned at every breakpoint. */
+.admin-shell .a-sheet {
+  display: grid; gap: 1px; background: var(--a-border);
+  border: 1px solid var(--a-border); border-radius: 0.75rem; overflow: hidden;
+}
+.admin-shell .a-sheet > * { background: var(--a-card); }
+/* Underline tabs: the indicator grows on the shared curve instead of
+   snapping; the row scrolls, so a JS layout-glide would fight the scroll. */
+.admin-shell .a-tab { position: relative; }
+.admin-shell .a-tab::after {
+  content: ""; position: absolute; inset-inline: 0.75rem; bottom: -1px; height: 2px;
+  background: #176B52; transform: scaleX(0); transform-origin: left;
+  transition: transform 250ms var(--a-ease);
+}
+.admin-shell .a-tab[aria-pressed="true"]::after { transform: scaleX(1); }
+.admin-shell table { font-variant-numeric: tabular-nums; }
+
+/* Public QR cards (/v, /batch): one quiet rise on the shared curve, no JS,
+   no layout shift; prefers-reduced-motion above turns it off. */
+@keyframes trace-rise { from { opacity: 0; transform: translateY(12px); } }
+.trace-rise { animation: trace-rise 550ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Storefront motion + ink tokens. One entrance curve everywhere
+   (cubic-bezier(0.22, 1, 0.36, 1), never linear/default), transform and
+   opacity only, content visible without JS, and the reduced-motion block
+   above stills all of it. --tea-ink is the gold that passes 4.5:1 as text. */
+:root { --ease-out: cubic-bezier(0.22, 1, 0.36, 1); --tea-ink: #7C5206; }
+html.dark { --tea-ink: #D9A441; }
+@keyframes rise-in { from { opacity: 0; transform: translateY(20px); } }
+.rise { animation: rise-in 650ms var(--ease-out) both; animation-delay: calc(var(--rise-i, 0) * 80ms); }
+.reveal-armed { opacity: 0; transform: translateY(20px); }
+.reveal-in {
+  opacity: 1; transform: none;
+  transition: opacity 600ms var(--ease-out), transform 600ms var(--ease-out);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+@keyframes marquee-x { to { transform: translateX(-50%); } }
+.marquee-track { animation: marquee-x 36s linear infinite; }
+.marquee:hover .marquee-track { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track { animation: none; }
+  .reveal-armed { opacity: 1; transform: none; }
+}
+/* Cursor spotlight on product cards, fine pointers only. */
+@media (hover: hover) and (pointer: fine) {
+  .spot-card { position: relative; }
+  .spot-card::before {
+    content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    opacity: 0; transition: opacity 250ms var(--ease-out);
+    background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), rgb(23 107 82 / 0.1), transparent 70%);
+  }
+  .spot-card:hover::before { opacity: 1; }
+}
+.nav-underline { position: relative; }
+.nav-underline::after {
+  content: ""; position: absolute; inset-inline: 0; bottom: -2px; height: 2px;
+  background: var(--color-leaf-deep); transform: scaleX(0); transform-origin: left;
+  transition: transform 250ms var(--ease-out);
+}
+.nav-underline:hover::after, .nav-underline[data-active="true"]::after { transform: scaleX(1); }

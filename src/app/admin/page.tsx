@@ -35,12 +35,12 @@ const TABS = [
   { id: "content", label: "Site Content", icon: FileText, group: "Website" }, { id: "settings", label: "Settings", icon: SettingsIcon, group: "Website" },
 ] as const;
 const STATUSES = Object.keys(ORDER_STATUS_LABELS) as OrderStatus[];
-const card = "rounded-xl border border-[var(--a-border)] bg-[var(--a-card)] p-5";
+const card = "rounded-xl border border-[var(--a-border)] bg-[var(--a-card)] p-5 shadow-[0_1px_2px_rgb(16_29_23/0.04)]";
 const input = "min-h-11 w-full rounded-lg border border-[var(--a-border)] bg-[var(--a-card)] px-3.5 py-2.5 text-sm text-[var(--a-text)] outline-none placeholder:text-[var(--a-muted)] focus:border-[#176B52]";
-const gold = "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#0B3D2E] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#176B52] disabled:cursor-not-allowed disabled:opacity-50";
-const ghost = "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-[var(--a-border)] bg-[var(--a-card)] px-4 py-2 text-xs font-semibold text-[var(--a-text)] transition hover:bg-[var(--a-soft)] disabled:cursor-not-allowed disabled:opacity-40";
+const gold = "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#145C46] px-5 py-2.5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.16)] hover:bg-[#176B52] disabled:cursor-not-allowed disabled:opacity-50";
+const ghost = "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-[var(--a-border)] bg-[var(--a-card)] px-4 py-2 text-[13px] font-medium text-[var(--a-text)] hover:bg-[var(--a-soft)] disabled:cursor-not-allowed disabled:opacity-40";
 /** Selected pill/chip: theme vars, so it stays high-contrast in dark too. */
-const selectedChip = "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg bg-[var(--a-text)] px-4 py-2 text-xs font-semibold text-[var(--a-bg)] transition";
+const selectedChip = "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg bg-[#145C46] px-4 py-2 text-[13px] font-medium text-white";
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** Unknown/legacy statuses must render as words, never blank. */
 const statusLabel = (s: string) => ORDER_STATUS_LABELS[s as OrderStatus] ?? (s ? s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Unknown");
@@ -98,7 +98,7 @@ function ThemeToggle() {
   const { choice, setChoice } = useContext(ThemeCtx);
   return <div className="flex rounded-lg border border-[var(--a-border)] bg-[var(--a-soft)] p-1" role="group" aria-label="Colour theme">
     {(["light", "system", "dark"] as ThemeChoice[]).map((t) => <button key={t} aria-pressed={choice === t} onClick={() => setChoice(t)}
-      className={`min-h-9 cursor-pointer rounded-md px-3 text-xs font-semibold capitalize transition ${choice === t ? "bg-[var(--a-text)] text-[var(--a-bg)]" : "text-[var(--a-muted)] hover:text-[var(--a-text)]"}`}>{t}</button>)}
+      className={`min-h-9 cursor-pointer rounded-md px-3 text-xs font-semibold capitalize transition ${choice === t ? "bg-[#145C46] text-white" : "text-[var(--a-muted)] hover:text-[var(--a-text)]"}`}>{t}</button>)}
   </div>;
 }
 
@@ -194,7 +194,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         </div>
         <nav aria-label="Admin" className="mt-6 flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
           {["Store", "Engage", "Website"].map((group) => <div key={group} className="contents lg:block">
-            <p className="mb-1 mt-4 hidden px-3 text-[11px] font-semibold uppercase tracking-widest text-emerald-100/50 lg:block">{group}</p>
+            <p className="mb-1 mt-4 hidden px-3 text-[11px] font-semibold uppercase tracking-widest text-emerald-100/65 lg:block">{group}</p>
             {TABS.filter((t) => t.group === group).map((t) => { const Icon = t.icon; return (
               <button key={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id ? "page" : undefined}
                 className={`relative flex min-h-11 w-auto shrink-0 cursor-pointer items-center gap-3 whitespace-nowrap lg:w-full rounded-lg px-3 py-2.5 text-left text-sm transition ${tab === t.id ? "bg-white/10 font-semibold text-white before:absolute before:left-0 before:h-5 before:w-0.5 before:bg-[#D9A441]" : "text-emerald-50/75 hover:bg-white/5 hover:text-white"}`}>
@@ -213,7 +213,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         <button onClick={onLogout} className="mt-4 min-h-11 cursor-pointer rounded-lg border border-white/20 px-4 text-xs font-semibold text-white hover:bg-white/10">Sign out</button>
       </aside>
       <div className="min-w-0 flex-1">
-        <div className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center gap-3 border-b border-[var(--a-border)] bg-[var(--a-card)] px-4 py-2 sm:px-8">
+        <div className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center gap-3 border-b border-[var(--a-border)] bg-[var(--a-card)]/85 px-4 py-2 backdrop-blur-md sm:px-8">
           <p className="text-sm text-[var(--a-muted)]"><Link href="/" className="font-semibold hover:text-[var(--a-text)] hover:underline">TeaRX</Link> <span aria-hidden>/</span> <b className="text-[var(--a-text)]">{TABS.find((t) => t.id === tab)?.label}</b></p>
           <label className="relative min-w-44 flex-1 sm:max-w-72">
             <span className="sr-only">Search orders</span>
@@ -698,9 +698,9 @@ const SHOP_STATUSES = ["new", "contacted", "stocking", "closed"];
 const BATCH_STATUSES = ["planned", "in_production", "drying", "ready", "closed"];
 const PRIORITIES = ["low", "normal", "high", "urgent"];
 const ACTUAL_UNITS = ["kg", "g", "bag", "bucket"];
-const vCard = "rounded-2xl border border-[var(--a-border)] bg-[var(--a-card)] p-5 shadow-[0_1px_2px_rgba(11,61,46,0.05),0_16px_36px_-28px_rgba(11,61,46,0.45)]";
+const vCard = "rounded-xl border border-[var(--a-border)] bg-[var(--a-card)] p-5 shadow-[0_1px_2px_rgb(16_29_23/0.04)]";
 const vLabel = "block text-xs font-medium text-[var(--a-muted)]";
-const vEyebrow = "text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--a-muted)]";
+const vEyebrow = "font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--a-muted)]";
 const titleCase = (s: string) => (s ? s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Unknown");
 const collectionLabel = (s: string) => COLLECTION_LABELS[s as CollectionStatus] ?? titleCase(s);
 const isActive = (c: VCollection) => c.status !== "collected" && c.status !== "closed";
@@ -751,13 +751,13 @@ function downloadCsv(name: string, rows: unknown[][]) {
   URL.revokeObjectURL(url);
 }
 const vPill = (s: string) =>
-  ["approved", "collected", "active", "stocking", "ready", "paid"].includes(s) ? "bg-[#DCFCE7] text-[#166534]"
-  : ["rejected", "urgent"].includes(s) ? "bg-[#FEE2E2] text-[#991B1B]"
-  : ["pending", "new", "high"].includes(s) ? "bg-[#FEF3C7] text-[#92400E]"
-  : ["scheduled", "contacted", "in_production", "drying", "planned"].includes(s) ? "bg-[#E0F2E9] text-[#0B3D2E]"
+  ["approved", "collected", "active", "stocking", "ready", "paid"].includes(s) ? "bg-[var(--a-ok-bg)] text-[var(--a-ok)]"
+  : ["rejected", "urgent"].includes(s) ? "bg-[var(--a-bad-bg)] text-[var(--a-bad)]"
+  : ["pending", "new", "high"].includes(s) ? "bg-[var(--a-warn-bg)] text-[var(--a-warn)]"
+  : ["scheduled", "contacted", "in_production", "drying", "planned"].includes(s) ? "bg-[var(--a-info-bg)] text-[var(--a-info)]"
   : "bg-[var(--a-soft)] text-[var(--a-muted)]";
 const Pill = ({ s, label }: { s: string; label?: string }) => (
-  <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wide ${vPill(s)}`}>{label ?? titleCase(s)}</span>
+  <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-[11px] font-medium ${vPill(s)}`}><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />{label ?? titleCase(s)}</span>
 );
 const telHref = (p: string) => `tel:${p.replace(/[^+\d]/g, "")}`;
 /** Area text only ever goes to Maps — never a phone, note or name. */
@@ -960,7 +960,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
           <div className="flex flex-wrap items-center gap-2">
             <p className="font-semibold">{c.fullName}</p>
             {(c.priority === "high" || c.priority === "urgent") && <Pill s={c.priority} />}
-            {overdue && <span className="text-[10px] font-black uppercase tracking-wide text-[#DC2626]">Overdue</span>}
+            {overdue && <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--a-bad)]">Overdue</span>}
             <span className="ml-auto"><Pill s={c.status} label={collectionLabel(c.status)} /></span>
           </div>
           <p className="mt-0.5 text-xs text-[var(--a-muted)]">
@@ -1052,7 +1052,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
   };
   const dupeWarning = (phone: string) => {
     const l = dupesOf(phone);
-    return l.length ? <div className="mt-3 rounded-xl border border-[#A16207]/40 bg-[#FEF3C7]/50 p-3 text-xs" role="note">
+    return l.length ? <div className="mt-3 rounded-xl border border-[#A16207]/40 bg-[var(--a-warn-bg)] p-3 text-xs" role="note">
       <p className="flex items-center gap-1.5 font-bold"><TriangleAlert size={14} aria-hidden /> Same phone on {l.length} records — check before calling twice</p>
       <ul className="mt-1 list-disc pl-5 text-[var(--a-muted)]">{l.map((x, i) => <li key={i}>{x}</li>)}</ul></div> : null;
   };
@@ -1073,10 +1073,10 @@ function Vendors({ d, act, notify, retry, refreshing }: {
     const open = openId === a.id;
     return <article key={a.id} className={vCard}>
       <div className="flex flex-wrap items-center gap-2.5">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B3D2E] text-sm font-black text-[#D9A441]" aria-hidden>{(a.stallName || "T").slice(0, 1).toUpperCase()}</span>
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B3D2E] text-sm font-semibold text-[#D9A441]" aria-hidden>{(a.stallName || "T").slice(0, 1).toUpperCase()}</span>
         <div className="min-w-0"><p className="font-semibold">{a.stallName}</p>
           <p className="text-xs text-[var(--a-muted)]">{a.fullName} · {[a.area, a.city].filter(Boolean).join(", ")} · joined {formatShortDate(a.createdAt)}</p></div>
-        {a.followUpDate && a.followUpDate < today && <span className="text-[10px] font-black uppercase text-[#DC2626]">Follow-up overdue</span>}
+        {a.followUpDate && a.followUpDate < today && <span className="text-[11px] font-semibold uppercase text-[var(--a-bad)]">Follow-up overdue</span>}
         <span className="ml-auto"><Pill s={a.approvalStatus} /></span>
       </div>
       <p className="mt-2 text-xs text-[var(--a-muted)]">{own.length} collection(s) · {history.length} payout record(s){history.length ? ` · ${formatPayout(history.reduce((s, x) => s + Number(x.amount), 0))} recorded as paid` : ""}</p>
@@ -1084,7 +1084,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
         <button className={ghost} aria-expanded={open} onClick={() => setOpenId(open ? "" : a.id)}>{open ? "Hide vendor" : "Open vendor"}</button>
         <a className={ghost} href={telHref(a.phone)} aria-label={`Call ${a.fullName}`}><Phone size={14} aria-hidden />&nbsp;{a.phone}</a>
         {a.approvalStatus !== "approved" && <button className={gold} disabled={busy === `approval:${a.id}`} onClick={() => setApproval(a, "approved")}>Approve</button>}
-        {a.approvalStatus !== "rejected" && <button className={`${ghost} !text-[#DC2626]`} disabled={busy === `approval:${a.id}`} onClick={() => setApproval(a, "rejected")}>Reject</button>}
+        {a.approvalStatus !== "rejected" && <button className={`${ghost} !text-[var(--a-bad)]`} disabled={busy === `approval:${a.id}`} onClick={() => setApproval(a, "rejected")}>Reject</button>}
         {a.approvalStatus !== "pending" && <button className={ghost} disabled={busy === `approval:${a.id}`} onClick={() => setApproval(a, "pending")}>Set pending</button>}
       </div>
       {open && <div className="mt-4 border-t border-[var(--a-border)] pt-4">
@@ -1141,7 +1141,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
         <p className="font-semibold">{isShop ? shop.businessName : s.stallName}</p>
         <span className="text-xs font-semibold text-[var(--a-accent)]">{r.reference}</span>
         <span className="text-xs text-[var(--a-muted)]">{formatShortDate(r.createdAt)}</span>
-        {r.followUpDate && r.followUpDate < today && r.status !== "closed" && <span className="text-[10px] font-black uppercase text-[#DC2626]">Follow-up overdue</span>}
+        {r.followUpDate && r.followUpDate < today && r.status !== "closed" && <span className="text-[11px] font-semibold uppercase text-[var(--a-bad)]">Follow-up overdue</span>}
         <span className="ml-auto"><Pill s={r.status} /></span>
       </div>
       {detailList(isShop
@@ -1188,11 +1188,10 @@ function Vendors({ d, act, notify, retry, refreshing }: {
   ];
   const kpi = (label: string, value: string, sub: string, onClick: () => void, hot = false) => (
     <button key={label} onClick={onClick} aria-label={`${label}: ${value}. ${sub}`}
-      className={`${vCard} group text-left transition hover:-translate-y-0.5 hover:border-[#176B52]/50 motion-reduce:transform-none motion-reduce:transition-none ${hot ? "!border-[#DC2626]/50" : ""}`}>
+      className="cursor-pointer p-4 text-left hover:bg-[var(--a-soft)]">
       <p className={vEyebrow}>{label}</p>
-      <p className={`mt-1.5 text-3xl font-black tracking-tight ${hot ? "text-[#DC2626]" : ""}`}>{value}</p>
-      <p className="mt-1 text-xs leading-relaxed text-[var(--a-muted)]">{sub}</p>
-      <p className="mt-2 text-[11px] font-bold text-[var(--a-accent)]">Open →</p>
+      <p className={`mt-1 font-mono text-[22px] font-medium leading-7 tracking-tight ${hot ? "text-[var(--a-bad)]" : ""}`}>{value}</p>
+      <p className="mt-0.5 text-xs leading-relaxed text-[var(--a-muted)]">{sub}</p>
     </button>
   );
   const empty = (text: string) => <div className={`${vCard} text-center`}><Leaf size={22} className="mx-auto text-[#176B52]" aria-hidden />
@@ -1234,10 +1233,10 @@ function Vendors({ d, act, notify, retry, refreshing }: {
   const coinsActionCount = coinData.pendingOrders.length
     + coinData.redemptions.filter((r) => r.status === "pending").length;
   const coinStat = (label: string, value: string, sub: string) => (
-    <div key={label} className={vCard}>
+    <div key={label} className="p-4">
       <p className={vEyebrow}>{label}</p>
-      <p className="mt-1.5 text-2xl font-black tracking-tight">{value}</p>
-      <p className="mt-1 text-xs leading-relaxed text-[var(--a-muted)]">{sub}</p>
+      <p className="mt-1 font-mono text-[22px] font-medium leading-7 tracking-tight">{value}</p>
+      <p className="mt-0.5 text-xs leading-relaxed text-[var(--a-muted)]">{sub}</p>
     </div>
   );
   const distributePool = (orderId: string, pool: number, vendorCount: number) => {
@@ -1258,7 +1257,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
     if (!coinData.available || !coinData.startsAt) return (
       <div className={`${vCard} text-center`}>
         <Coins size={24} className="mx-auto text-[#176B52]" aria-hidden />
-        <h2 className="mt-2 font-black">TeaRX Coins is not running yet</h2>
+        <h2 className="mt-2 font-semibold">TeaRX Coins is not running yet</h2>
         <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-[var(--a-muted)]">
           {coinData.available
             ? "The coins tables exist, but there is no program start point, so no order can earn a pool yet."
@@ -1270,7 +1269,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
     const startsAt = coinData.startsAt;
     return <>
       <section className={`${vCard} mb-4`} aria-label="TeaRX Coins rules">
-        <h2 className="flex flex-wrap items-center gap-2 font-black">
+        <h2 className="flex flex-wrap items-center gap-2 font-semibold">
           <Coins size={18} className="text-[#D9A441]" aria-hidden /> TeaRX Coins
           <span className="text-xs font-semibold text-[var(--a-muted)]">
             started {formatShortDate(startsAt)} {new Date(startsAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
@@ -1287,7 +1286,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
         </p>
       </section>
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="a-sheet mb-5 sm:grid-cols-2 xl:grid-cols-4">
         {coinStat("Pools waiting", String(coinData.pendingOrders.length),
           "Delivered, in-program orders not yet distributed")}
         {coinStat("Outstanding coins", fmtCoins(coinLiability),
@@ -1298,7 +1297,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
           `${coinData.weights.length} approved vendor(s) with collected kg/g patti`)}
       </div>
 
-      <h2 className="mb-3 font-black">Pending pools</h2>
+      <h2 className="mb-3 font-semibold">Pending pools</h2>
       <div className="mb-6 space-y-3">
         {coinData.pendingOrders.map((o) => {
           const pool = poolCoinsForOrderTotal(o.total);
@@ -1306,9 +1305,9 @@ function Vendors({ d, act, notify, retry, refreshing }: {
           const credited = preview.filter((a) => a.coins > 0);
           return <article key={o.id} className={vCard}>
             <div className="flex flex-wrap items-center gap-2.5">
-              <p className="font-black">{o.id}</p>
+              <p className="font-semibold">{o.id}</p>
               <span className="text-xs text-[var(--a-muted)]">ordered {formatShortDate(o.createdAt)} · delivered · total charged {formatPayout(o.total)}</span>
-              <span className="ml-auto rounded-full bg-[#0B3D2E] px-3 py-1 text-xs font-black text-[#D9A441]">
+              <span className="ml-auto rounded-md bg-[var(--a-info-bg)] px-2.5 py-1 font-mono text-xs font-medium text-[var(--a-info)]">
                 pool {fmtCoins(pool)} · {coinInr(pool)}
               </span>
             </div>
@@ -1345,7 +1344,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="font-black">Redemption queue</h2>
+        <h2 className="font-semibold">Redemption queue</h2>
         <span className="text-xs text-[var(--a-muted)]">Approve first, pay outside TeaRX, then mark paid. One active request per vendor.</span>
       </div>
       <div className="mb-6 space-y-3">
@@ -1353,7 +1352,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
           <article key={r.id} className={vCard}>
             <div className="flex flex-wrap items-center gap-2.5">
               <p className="font-semibold">{coinName(r.vendorAccountId)}</p>
-              <span className="text-sm font-black">{fmtCoins(r.coins)} · {coinInr(r.coins)}</span>
+              <span className="text-sm font-semibold">{fmtCoins(r.coins)} · {coinInr(r.coins)}</span>
               <span className="text-xs text-[var(--a-muted)]">
                 asked {formatShortDate(r.createdAt)}
                 {r.decidedAt ? ` · decided ${formatShortDate(r.decidedAt)}` : ""}
@@ -1369,7 +1368,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
                 {r.status === "approved" && (
                   <button className={gold} disabled={busy === `coins:redemption:${r.id}`}
                     onClick={() => decideRedemption(r, "pay")}>Mark paid ({coinInr(r.coins)})</button>)}
-                <button className={`${ghost} !text-[#DC2626]`} disabled={busy === `coins:redemption:${r.id}`}
+                <button className={`${ghost} !text-[var(--a-bad)]`} disabled={busy === `coins:redemption:${r.id}`}
                   onClick={() => decideRedemption(r, "reject")}>Reject</button>
               </div>
             )}
@@ -1382,7 +1381,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="font-black">Balances</h2>
+        <h2 className="font-semibold">Balances</h2>
         <span className="text-xs text-[var(--a-muted)]">Available = ledger minus held. Liability above is every coin still owed.</span>
         <span className="ml-auto">{csvButton(coinBalances.length, () => downloadCsv("tearx-coin-balances.csv", [
           ["Stall", "Name", "Approval", "Collected kg", "Ledger coins", "Held coins", "Available coins", "Available INR"],
@@ -1393,7 +1392,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
       <div className={`${vCard} mb-6 overflow-x-auto`}>
         {coinBalances.length ? (
           <table className="w-full min-w-[560px] text-sm">
-            <thead><tr className="text-left text-[10px] font-black uppercase tracking-widest text-[var(--a-muted)]">
+            <thead><tr className="text-left text-[11px] font-semibold uppercase tracking-widest text-[var(--a-muted)]">
               <th className="pb-2 pr-3">Vendor</th><th className="pb-2 pr-3">Weight</th>
               <th className="pb-2 pr-3">Ledger</th><th className="pb-2 pr-3">Held</th><th className="pb-2">Available</th>
             </tr></thead>
@@ -1405,7 +1404,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
                   <td className="py-2.5 pr-3">{b.grams ? fmtKg(b.grams) : "—"}</td>
                   <td className="py-2.5 pr-3">{fmtCoins(b.ledgerCoins)}</td>
                   <td className="py-2.5 pr-3">{b.heldCoins ? fmtCoins(b.heldCoins) : "—"}</td>
-                  <td className="py-2.5 font-black">{fmtCoins(b.availableCoins)} <span className="text-xs font-semibold text-[var(--a-muted)]">· {coinInr(b.availableCoins)}</span></td>
+                  <td className="py-2.5 font-semibold">{fmtCoins(b.availableCoins)} <span className="text-xs font-semibold text-[var(--a-muted)]">· {coinInr(b.availableCoins)}</span></td>
                 </tr>))}
             </tbody>
           </table>
@@ -1422,7 +1421,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
           if (!confirm(`${signed > 0 ? "Add" : "Remove"} ${fmtCoins(amount)} (${coinInr(amount)}) ${signed > 0 ? "to" : "from"} ${coinName(adjustDraft.accountId)}?\n\nReason: ${adjustDraft.reason.trim()}\nThis is a permanent ledger entry — available coins can never go below zero.`)) return;
           if (await run("coins:adjust", { action: "coins:adjust", accountId: adjustDraft.accountId, coins: signed, reason: adjustDraft.reason.trim() }, "Adjustment recorded."))
             setAdjustDraft({ accountId: "", direction: "add", coins: "", reason: "" }); }}>
-        <h2 className="font-black">Manual adjustment</h2>
+        <h2 className="font-semibold">Manual adjustment</h2>
         <p className="mt-1 text-xs leading-relaxed text-[var(--a-muted)]">
           For corrections only — order coins should come from distributing pools. The reason is saved on the ledger row the vendor can see.
         </p>
@@ -1452,7 +1451,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
       </form>
 
       {coinData.settlements.length > 0 && <>
-        <h2 className="mb-3 font-black">Distributed orders</h2>
+        <h2 className="mb-3 font-semibold">Distributed orders</h2>
         <div className={`${vCard} mb-6`}>
           <ul className="divide-y divide-[var(--a-border)]">
             {coinData.settlements.map((x) => (
@@ -1468,7 +1467,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
       </>}
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="font-black">Ledger</h2>
+        <h2 className="font-semibold">Ledger</h2>
         <span className="text-xs text-[var(--a-muted)]">
           Append-only{coinData.ledger.length > 100 ? ` · latest 100 of ${coinData.ledger.length} here, CSV has all` : ""}
         </span>
@@ -1484,7 +1483,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
           <ul className="divide-y divide-[var(--a-border)]">
             {coinData.ledger.slice(0, 100).map((e) => (
               <li key={e.id} className="flex flex-wrap items-center gap-2 py-2.5 text-sm">
-                <span className={`font-black ${e.coins > 0 ? "text-[#176B52]" : "text-[#DC2626]"}`}>
+                <span className={`font-semibold ${e.coins > 0 ? "text-[#176B52]" : "text-[var(--a-bad)]"}`}>
                   {e.coins > 0 ? "+" : "−"}{fmtCoins(Math.abs(e.coins))}
                 </span>
                 <b>{coinName(e.vendorAccountId)}</b>
@@ -1505,22 +1504,23 @@ function Vendors({ d, act, notify, retry, refreshing }: {
 
   return <div>
     <datalist id="tearx-admin-names">{adminNames.map((n) => <option key={n} value={n} />)}</datalist>
-    <header className="relative mb-5 overflow-hidden rounded-3xl bg-[#0B3D2E] p-6 text-white shadow-[0_24px_48px_-28px_rgba(11,61,46,0.8)] sm:p-7">
-      <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[#176B52]/70 blur-2xl" />
-      <div aria-hidden className="pointer-events-none absolute -bottom-28 right-40 h-44 w-44 rounded-full bg-[#D9A441]/25 blur-2xl" />
-      <div className="relative flex flex-wrap items-start gap-4">
+    <header className="mb-5 rounded-xl border border-white/10 bg-[#0B3D2E] bg-[radial-gradient(560px_220px_at_88%_-40%,rgb(23_107_82/0.55),transparent_70%)] px-5 py-5 text-white sm:px-6">
+      <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
         <div className="min-w-56 flex-1">
-          <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#D9A441]">TeaRX · vendor operations</p>
-          <h1 className="mt-1.5 text-2xl font-black tracking-tight sm:text-3xl">Chai patti, planned properly.</h1>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-emerald-50/80">
-            Approvals, collections, routes, batches and follow-ups from tearx-vendors.vercel.app.
-            Every number is a real loaded row — no tracking, no estimates dressed as facts.
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-[#D9A441]">TeaRX · vendor operations</p>
+          <h1 className="mt-1 text-[26px] font-semibold leading-[1.1] tracking-[-0.03em]">Chai patti, planned properly.</h1>
+          <p className="mt-1.5 max-w-[65ch] text-sm leading-relaxed text-emerald-50/80">
+            Approvals, collections, routes, batches and follow-ups. Every number is a
+            real loaded row — no tracking, no estimates dressed as facts.
           </p>
         </div>
-        <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-100/70">Today · {formatDateOnly(today)}</p>
-          <p className="mt-1 text-sm font-semibold">{countQ("today")} planned · {countQ("overdue")} overdue · {pendingAccounts} awaiting approval</p>
-        </div>
+        <dl className="flex divide-x divide-white/15" aria-label={`Today, ${formatDateOnly(today)}`}>
+          {([[countQ("today"), "planned today"], [countQ("overdue"), "overdue"], [pendingAccounts, "to approve"]] as const).map(([n, l]) => (
+            <div key={l} className="px-4 first:pl-0 last:pr-0">
+              <dd className="font-mono text-xl font-medium leading-6">{n}</dd>
+              <dt className="mt-0.5 text-[11px] text-emerald-100/75">{l}</dt>
+            </div>))}
+        </dl>
       </div>
     </header>
 
@@ -1528,25 +1528,25 @@ function Vendors({ d, act, notify, retry, refreshing }: {
       <label className="relative min-w-52 flex-1 sm:max-w-sm">
         <span className="sr-only">Search vendors by name, stall, phone, reference, area, route or assignee</span>
         <Search size={16} className="absolute left-3 top-3.5 text-[var(--a-muted)]" aria-hidden />
-        <input className={`${input} !rounded-xl pl-9`} placeholder="Name, stall, phone, reference, area…" value={q} onChange={(e) => { setQ(e.target.value); if (e.target.value && view === "overview") setView("collections"); }} />
+        <input className={`${input} pl-9`} placeholder="Name, stall, phone, reference, area…" value={q} onChange={(e) => { setQ(e.target.value); if (e.target.value && view === "overview") setView("collections"); }} />
       </label>
       {(q || quick !== "all") && <button className={ghost} onClick={() => { setQ(""); setQuick("all"); setAccountFilter("all"); }}>Clear</button>}
       <button className={`${ghost} ml-auto`} disabled={refreshing} onClick={retry} aria-label="Refresh vendor data">
         <RefreshCw size={14} className={refreshing ? "animate-spin motion-reduce:animate-none" : ""} aria-hidden />&nbsp;{refreshing ? "Refreshing…" : "Refresh"}</button>
     </div>
-    <nav className="mb-5 flex gap-1.5 overflow-x-auto rounded-2xl border border-[var(--a-border)] bg-[var(--a-card)]/80 p-1.5 backdrop-blur" aria-label="Vendor operations views">
+    <nav className="mb-5 flex overflow-x-auto border-b border-[var(--a-border)]" aria-label="Vendor operations views">
       {VIEWS.map((t) => <button key={t.id} aria-pressed={view === t.id} onClick={() => setView(t.id)}
-        className={`min-h-11 shrink-0 cursor-pointer whitespace-nowrap rounded-xl px-3.5 text-xs font-bold transition motion-reduce:transition-none ${view === t.id ? "bg-[#0B3D2E] text-white shadow" : "text-[var(--a-muted)] hover:bg-[var(--a-soft)] hover:text-[var(--a-text)]"}`}>
-        {t.label}{t.n !== undefined ? ` (${t.n})` : ""}
-        {t.id === "accounts" && pendingAccounts > 0 && <span className="ml-1.5 rounded-full bg-[#D9A441] px-1.5 py-0.5 text-[10px] font-black text-[#0B3D2E]">{pendingAccounts}</span>}
-        {t.id === "coins" && coinsActionCount > 0 && <span className="ml-1.5 rounded-full bg-[#D9A441] px-1.5 py-0.5 text-[10px] font-black text-[#0B3D2E]">{coinsActionCount}</span>}
+        className={`a-tab min-h-11 shrink-0 cursor-pointer whitespace-nowrap px-3 text-[13px] ${view === t.id ? "font-semibold text-[var(--a-text)]" : "font-medium text-[var(--a-muted)] hover:text-[var(--a-text)]"}`}>
+        {t.label}{t.n !== undefined && <span className="ml-1.5 font-mono text-[11px] text-[var(--a-muted)]">{t.n}</span>}
+        {t.id === "accounts" && pendingAccounts > 0 && <span className="ml-1.5 rounded-full bg-[#D9A441] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#0B3D2E]">{pendingAccounts}</span>}
+        {t.id === "coins" && coinsActionCount > 0 && <span className="ml-1.5 rounded-full bg-[#D9A441] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#0B3D2E]">{coinsActionCount}</span>}
       </button>)}
     </nav>
-    {truncated.length > 0 && <p className="mb-4 rounded-xl border border-[#A16207]/40 bg-[#FEF3C7]/40 px-4 py-2.5 text-xs">
+    {truncated.length > 0 && <p className="mb-4 rounded-xl border border-[#A16207]/40 bg-[var(--a-warn-bg)] px-4 py-2.5 text-xs">
       Counts below cover the loaded rows only — {truncated.map(([l, total, shown]) => `${l}: latest ${shown} of ${total}`).join(" · ")}.</p>}
 
     {view === "overview" && <>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="a-sheet sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {kpi("Pending approvals", String(pendingAccounts), "Portal accounts waiting on you", () => { setAccountFilter("pending"); go("accounts"); }, pendingAccounts > 0)}
         {kpi("New collections", String(countQ("new")), "Requested, not yet confirmed", () => go("collections", "new"))}
         {kpi("Planned today", String(countQ("today")), `Tomorrow: ${countQ("tomorrow")} · active plans only`, () => go("route", "today"))}
@@ -1569,7 +1569,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
             {sortCols(cols.filter((c) => quickTest.overdue(c) || quickTest.high(c))).slice(0, 6).map((c) => (
               <button key={c.id} onClick={() => goCollection(c.id)} className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-[var(--a-border)] px-3.5 py-3 text-left text-sm transition hover:bg-[var(--a-soft)] motion-reduce:transition-none">
                 <b>{c.fullName}</b><span className="text-xs text-[var(--a-muted)]">{c.area} · {c.plannedDate ? formatDateOnly(c.plannedDate) : "unscheduled"} · {c.assignee || "unassigned"}</span>
-                <span className="ml-auto flex gap-1.5">{quickTest.overdue(c) && <span className="text-[10px] font-black uppercase text-[#DC2626]">Overdue</span>}<Pill s={c.priority || "normal"} /></span>
+                <span className="ml-auto flex gap-1.5">{quickTest.overdue(c) && <span className="text-[11px] font-semibold uppercase text-[var(--a-bad)]">Overdue</span>}<Pill s={c.priority || "normal"} /></span>
               </button>))}
             {!cols.some((c) => quickTest.overdue(c) || quickTest.high(c)) && <p className="text-sm text-[var(--a-muted)]">Nothing overdue or high priority. Calm chai.</p>}
           </div>
@@ -1596,7 +1596,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
     {(view === "collections" || view === "route") && (
       <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Collection quick filters">
         {QUICKS.map((t) => <button key={t.id} aria-pressed={quick === t.id} onClick={() => setQuick(t.id)}
-          className={quick === t.id ? `${selectedChip} !rounded-full` : `${ghost} !rounded-full`}>
+          className={quick === t.id ? `${selectedChip}` : `${ghost}`}>
           {t.label}{t.id !== "all" ? ` (${countQ(t.id)})` : ""}</button>)}
       </div>
     )}
@@ -1616,7 +1616,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
           <button className={ghost} onClick={printRoute}><Printer size={14} aria-hidden />&nbsp;Print route sheet</button>
         </span>
       </div>
-      {selected.length > 0 && <section className="mb-4 rounded-2xl border border-[#176B52]/40 bg-[#0B3D2E] p-4 text-white" aria-label="Bulk actions">
+      {selected.length > 0 && <section className="mb-4 rounded-xl border border-[#176B52]/40 bg-[#0B3D2E] p-4 text-white" aria-label="Bulk actions">
         <div className="flex flex-wrap items-center gap-2">
           <b className="text-sm">{selected.length} selected</b>
           <span className="text-xs text-emerald-100/70">Only fields you set are changed; blank means leave as is (bulk cannot clear a field).</span>
@@ -1635,7 +1635,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
           <label className="text-xs text-emerald-100/80">Assignee<input className={`${input} mt-1`} list="tearx-admin-names" maxLength={80} value={bulk.assignee ?? ""} onChange={(e) => setBulk((m) => ({ ...m, assignee: e.target.value }))} /></label>
           <label className="text-xs text-emerald-100/80">Route label<input className={`${input} mt-1`} maxLength={80} value={bulk.routeLabel ?? ""} onChange={(e) => setBulk((m) => ({ ...m, routeLabel: e.target.value }))} /></label>
         </div>
-        <button className="mt-3 inline-flex min-h-11 cursor-pointer items-center rounded-lg bg-[#D9A441] px-5 text-sm font-black text-[#0B3D2E] disabled:opacity-50"
+        <button className="mt-3 inline-flex min-h-11 cursor-pointer items-center rounded-lg bg-[#D9A441] px-5 text-sm font-semibold text-[#0B3D2E] disabled:opacity-50"
           disabled={busy === "bulk"} onClick={applyBulk}>{busy === "bulk" ? "Applying…" : `Apply to ${selected.length}`}</button>
       </section>}
       {!filteredCols.length ? empty("No collection requests yet.")
@@ -1644,8 +1644,8 @@ function Vendors({ d, act, notify, retry, refreshing }: {
             {COLLECTION_STATUSES.map((s) => {
               const list = filteredCols.filter((c) => c.status === s);
               return <section key={s} aria-label={`${COLLECTION_LABELS[s]} collections`}
-                className="rounded-2xl border border-[var(--a-border)] bg-[var(--a-soft)]/70 p-3">
-                <h2 className="flex items-center gap-2 px-1 pb-3 text-sm font-black">
+                className="rounded-xl border border-[var(--a-border)] bg-[var(--a-soft)]/70 p-3">
+                <h2 className="flex items-center gap-2 px-1 pb-3 text-sm font-semibold">
                   <span className={`h-2 w-2 rounded-full ${s === "collected" ? "bg-[#176B52]" : s === "new" ? "bg-[#D9A441]" : s === "scheduled" ? "bg-[#0B3D2E]" : "bg-[var(--a-muted)]"}`} aria-hidden />
                   {COLLECTION_LABELS[s]}<span className="ml-auto rounded-full bg-[var(--a-card)] px-2 py-0.5 text-[11px]">{list.length}</span></h2>
                 <div className="space-y-2.5">{list.map((c) => collectionCard(c, true))}
@@ -1653,8 +1653,8 @@ function Vendors({ d, act, notify, retry, refreshing }: {
               </section>;
             })}
             {filteredCols.some((c) => !COLLECTION_STATUSES.includes(c.status as CollectionStatus)) && (
-              <section aria-label="Other status collections" className="rounded-2xl border border-[var(--a-border)] bg-[var(--a-soft)]/70 p-3">
-                <h2 className="px-1 pb-3 text-sm font-black">Other status</h2>
+              <section aria-label="Other status collections" className="rounded-xl border border-[var(--a-border)] bg-[var(--a-soft)]/70 p-3">
+                <h2 className="px-1 pb-3 text-sm font-semibold">Other status</h2>
                 <div className="space-y-2.5">{filteredCols.filter((c) => !COLLECTION_STATUSES.includes(c.status as CollectionStatus)).map((c) => collectionCard(c, true))}</div>
               </section>)}
           </div>}
@@ -1673,9 +1673,9 @@ function Vendors({ d, act, notify, retry, refreshing }: {
             .sort((a, b) => (a[0] || "9999").localeCompare(b[0] || "9999"))
             .map(([date, dayRows]) => (
               <section key={date || "unscheduled"} className={vCard} aria-label={date ? `Route for ${formatDateOnly(date)}` : "Unscheduled collections"}>
-                <h2 className="flex flex-wrap items-center gap-2 font-black">
+                <h2 className="flex flex-wrap items-center gap-2 font-semibold">
                   {date ? (date === today ? "Today" : date === tomorrow ? "Tomorrow" : formatDateOnly(date)) : "Unscheduled"}
-                  {date && date < today && <span className="text-[10px] font-black uppercase text-[#DC2626]">Overdue</span>}
+                  {date && date < today && <span className="text-[11px] font-semibold uppercase text-[var(--a-bad)]">Overdue</span>}
                   <span className="text-xs font-semibold text-[var(--a-muted)]">{dayRows.length} stop(s) · {dayRows.filter((c) => !c.assignee).length} unassigned</span>
                 </h2>
                 {groupBy(dayRows, (c) => c.routeLabel || c.area || "No area").map(([route, routeRows]) => (
@@ -1713,11 +1713,11 @@ function Vendors({ d, act, notify, retry, refreshing }: {
         : <div className="space-y-3">{dates.map((date) => (
           <section key={date} className={`${vCard} flex gap-4 ${date === today ? "!border-[#176B52]/60" : ""}`} aria-label={`Agenda ${formatDateOnly(date)}`}>
             <div className="w-16 shrink-0 text-center">
-              <p className={`rounded-2xl px-2 py-2.5 ${date === today ? "bg-[#0B3D2E] text-white" : "bg-[var(--a-soft)]"}`}>
-                <span className="block text-xl font-black leading-none">{Number(date.slice(8, 10))}</span>
-                <span className="mt-1 block text-[10px] font-bold uppercase tracking-widest">{formatDateOnly(date).split(" ")[1]}</span>
+              <p className={`rounded-xl px-2 py-2.5 ${date === today ? "bg-[#0B3D2E] text-white" : "bg-[var(--a-soft)]"}`}>
+                <span className="block text-xl font-semibold leading-none">{Number(date.slice(8, 10))}</span>
+                <span className="mt-1 block text-[11px] font-bold uppercase tracking-widest">{formatDateOnly(date).split(" ")[1]}</span>
               </p>
-              <p className="mt-1.5 text-[10px] font-bold uppercase text-[var(--a-muted)]">
+              <p className="mt-1.5 text-[11px] font-bold uppercase text-[var(--a-muted)]">
                 {date === today ? "Today" : date === tomorrow ? "Tomorrow" : date < today ? "Past" : formatDateOnly(date).split(" ")[2]}</p>
             </div>
             <div className="min-w-0 flex-1 space-y-2">
@@ -1725,14 +1725,14 @@ function Vendors({ d, act, notify, retry, refreshing }: {
                 <button key={c.id} onClick={() => goCollection(c.id)} className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-[var(--a-border)] px-3.5 py-2.5 text-left text-sm hover:bg-[var(--a-soft)]">
                   <Truck size={15} className="text-[#176B52]" aria-hidden /><b>{c.fullName}</b>
                   <span className="text-xs text-[var(--a-muted)]">{(c.plannedTime ?? "").slice(0, 5)} {c.routeLabel || c.area} · {c.assignee || "unassigned"}</span>
-                  {date < today && <span className="ml-auto text-[10px] font-black uppercase text-[#DC2626]">Overdue</span>}
+                  {date < today && <span className="ml-auto text-[11px] font-semibold uppercase text-[var(--a-bad)]">Overdue</span>}
                 </button>))}
               {shownFollowUps.filter((f) => f.date === date).map((f) => (
                 <button key={`${f.kind}-${f.id}`} onClick={() => { setOpenId(f.id); setView(f.view); }}
                   className="flex w-full flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#A16207]/50 px-3.5 py-2.5 text-left text-sm hover:bg-[var(--a-soft)]">
                   <ClipboardList size={15} className="text-[#A16207]" aria-hidden /><span>Follow up · <b>{f.label}</b></span>
                   <span className="text-xs text-[var(--a-muted)]">{f.kind}</span>
-                  {date < today && <span className="ml-auto text-[10px] font-black uppercase text-[#DC2626]">Overdue</span>}
+                  {date < today && <span className="ml-auto text-[11px] font-semibold uppercase text-[var(--a-bad)]">Overdue</span>}
                 </button>))}
             </div>
           </section>))}</div>;
@@ -1742,7 +1742,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
       <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="Account approval filter">
         {["all", "pending", "approved", "rejected"].map((s) => (
           <button key={s} aria-pressed={accountFilter === s} onClick={() => setAccountFilter(s)}
-            className={accountFilter === s ? `${selectedChip} !rounded-full` : `${ghost} !rounded-full`}>
+            className={accountFilter === s ? `${selectedChip}` : `${ghost}`}>
             {titleCase(s)} ({s === "all" ? accounts.length : accounts.filter((a) => a.approvalStatus === s).length})</button>))}
         <span className="ml-auto">{csvButton(filteredAccounts.length, () => downloadCsv("tearx-vendor-accounts.csv", [
           ["Stall", "Name", "Phone", "Email", "Area", "City", "Used patti", "Collection time", "Approval", "Follow-up", "Private admin note", "Joined"],
@@ -1784,7 +1784,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
           {[...SHOP_STATUSES, ...new Set(filteredShops.map((r) => r.status).filter((s) => !SHOP_STATUSES.includes(s)))].map((s) => {
             const list = filteredShops.filter((r) => r.status === s);
             return <section key={s} aria-label={`${titleCase(s)} shops`}>
-              <h2 className="mb-3 flex items-center gap-2 font-black"><Store size={16} className="text-[#176B52]" aria-hidden />
+              <h2 className="mb-3 flex items-center gap-2 font-semibold"><Store size={16} className="text-[#176B52]" aria-hidden />
                 {titleCase(s)}<span className="rounded-full bg-[var(--a-soft)] px-2 py-0.5 text-[11px]">{list.length}</span></h2>
               <div className="space-y-3">{list.map((r) => entityCard("retailer", r))}
                 {!list.length && <p className="text-xs text-[var(--a-muted)]">No shops at this stage.</p>}</div>
@@ -1800,7 +1800,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
           if (!newBatch.batchDate) { notify("Pick the batch date."); return; }
           if (await run("batch:new", { action: "batch:create", code: newBatch.code.trim(), batchDate: newBatch.batchDate, status: newBatch.status, note: newBatch.note.trim() || null }, "Batch created."))
             setNewBatch({ code: "", batchDate: localToday(), status: "planned", note: "" }); }}>
-        <h2 className="flex items-center gap-2 font-black"><Layers size={17} className="text-[#176B52]" aria-hidden /> New batch</h2>
+        <h2 className="flex items-center gap-2 font-semibold"><Layers size={17} className="text-[#176B52]" aria-hidden /> New batch</h2>
         <p className="mt-1 text-xs text-[var(--a-muted)]">Link collected patti to it from each collection&rsquo;s editor — that link is the traceability, nothing is estimated.</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className={vLabel}>Code<input className={`${input} mt-1`} maxLength={40} placeholder="e.g. TRX-2026-12-A" value={newBatch.code} onChange={(e) => setNewBatch((m) => ({ ...m, code: e.target.value }))} /></label>
@@ -1821,7 +1821,7 @@ function Vendors({ d, act, notify, retry, refreshing }: {
           return <article key={b.id} className={vCard}>
             <div className="flex flex-wrap items-center gap-2.5">
               <PackageCheck size={18} className="text-[#176B52]" aria-hidden />
-              <p className="font-black">{b.code}</p>
+              <p className="font-semibold">{b.code}</p>
               <span className="text-xs text-[var(--a-muted)]">{formatDateOnly(b.batchDate)} · {linked.length} linked collection(s)
                 {totals.length ? ` · actual ${totals.map(([u, n]) => `${fmtQty(n)} ${u}`).join(" · ")} (by unit, not converted)` : ""}</span>
               <span className="ml-auto"><Pill s={b.status} /></span>

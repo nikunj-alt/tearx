@@ -16,13 +16,11 @@ import IngredientsFeature from "@/components/home/IngredientsFeature";
 import WireframeGlobe from "@/components/home/WireframeGlobe";
 import { ArrowRightIcon } from "@/components/icons";
 import BrandLogo from "@/components/ui/BrandLogo";
-import { useAppSettings } from "@/context/AppSettingsContext";
 import { useCart } from "@/components/cart/CartProvider";
 import { useSiteContent } from "@/hooks/useSiteContent";
 
 export default function Home() {
   const { products } = useProductCatalog();
-  const { openSearch } = useAppSettings();
   const { addItem } = useCart();
   const c = useSiteContent();
 
@@ -60,7 +58,7 @@ export default function Home() {
             alt="Misty mountain forest at sunset"
             fill
             priority
-            className="object-cover object-center scale-105 transition-transform duration-1000"
+            className="object-cover object-center"
           />
           {/* Moody atmospheric gradients & vignettes matching video */}
           <div className="absolute inset-0 bg-gradient-to-t from-soil via-soil/60 to-soil/40" />
@@ -72,66 +70,44 @@ export default function Home() {
           {/* Left Column: Typographic Hero */}
           <div className="max-w-2xl text-left">
             {/* Micro Eyebrow */}
-            <div className="mb-6 inline-flex items-center gap-2.5 rounded-full bg-white/10 pl-1.5 pr-4 py-1.5 text-xs font-semibold uppercase tracking-widest text-emerald-200 backdrop-blur-md border border-white/15">
+            <div style={{ "--rise-i": 0 } as React.CSSProperties} className="rise mb-6 inline-flex items-center gap-2.5 rounded-full bg-white/10 pl-1.5 pr-4 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-emerald-200 backdrop-blur-md border border-white/15">
               <BrandLogo className="h-6 w-6 ring-1 ring-white/40" sizes="24px" priority />
-              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden />
               <span>{c.hero_eyebrow}</span>
             </div>
 
-            <h1 className="font-display text-4xl font-extrabold tracking-tight text-white sm:text-6xl lg:text-7xl leading-[1.02]">
+            <h1 style={{ "--rise-i": 1 } as React.CSSProperties} className="rise font-display text-4xl font-extrabold tracking-[-0.03em] text-white sm:text-6xl lg:text-7xl leading-[1.05]">
               {c.hero_title}{" "}
               <span className="font-serif italic font-normal text-amber-200">{c.hero_title_accent}</span>
             </h1>
 
             {/* Subtitle */}
-            <p className="mt-6 max-w-xl text-base sm:text-lg leading-relaxed text-stone-200">
+            <p style={{ "--rise-i": 2 } as React.CSSProperties} className="rise mt-6 max-w-[65ch] text-base sm:text-lg leading-relaxed text-stone-200">
               {c.hero_subtitle}
             </p>
 
-            {/* Dual Pill Action Buttons */}
-            <div className="mt-8 flex flex-wrap items-center gap-4">
-              <Link href="/products">
-                <button className="flex items-center gap-2.5 rounded-full bg-white px-7 py-3.5 text-sm font-semibold text-soil shadow-natural hover:bg-stone-100 hover:scale-[1.02] active:scale-[0.98] transition-all">
-                  <span>{c.hero_cta_primary}</span>
-                  <ArrowRightIcon className="h-4 w-4" />
-                </button>
+            {/* Dual pill actions — links, not buttons nested in links */}
+            <div style={{ "--rise-i": 3 } as React.CSSProperties} className="rise mt-8 flex flex-wrap items-center gap-3">
+              <Link href="/products" className="group inline-flex min-h-12 items-center gap-2.5 rounded-full bg-white px-7 text-sm font-semibold text-soil shadow-[inset_0_1px_0_rgb(255_255_255/0.6)] transition-[background-color,transform] duration-200 [transition-timing-function:var(--ease-out)] hover:bg-stone-100 active:scale-[0.97]">
+                <span>{c.hero_cta_primary}</span>
+                <ArrowRightIcon className="h-4 w-4 transition-transform duration-200 [transition-timing-function:var(--ease-out)] group-hover:translate-x-[3px] motion-reduce:transform-none" />
               </Link>
-              <Link href="/process">
-                <button className="flex items-center gap-2.5 rounded-full bg-white/10 hover:bg-white/20 px-7 py-3.5 text-sm font-semibold text-white backdrop-blur-md border border-white/30 hover:scale-[1.02] active:scale-[0.98] transition-all">
-                  <span>{c.hero_cta_secondary}</span>
-                </button>
+              <Link href="/process" className="inline-flex min-h-12 items-center rounded-full border border-white/30 bg-white/10 px-7 text-sm font-semibold text-white backdrop-blur-md transition-[background-color,transform] duration-200 [transition-timing-function:var(--ease-out)] hover:bg-white/20 active:scale-[0.97]">
+                {c.hero_cta_secondary}
               </Link>
             </div>
 
             {/* Buy path above the fold: real price range + payment, from live settings */}
-            <p className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-white">
-              {priceRange && <span>{priceRange}</span>}
-              {codEnabled && <span className="rounded-full bg-emerald-400/20 px-3 py-1 text-xs text-emerald-100 border border-emerald-300/40">Cash on Delivery available</span>}
+            <p style={{ "--rise-i": 4 } as React.CSSProperties} className="rise mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-white">
+              {priceRange && <span className="font-mono font-medium">{priceRange}</span>}
+              {codEnabled && <span className="inline-flex items-center gap-2 text-[13px] text-emerald-100"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-400" />Cash on Delivery available</span>}
               <span className="font-medium text-white/75">{c.home_stat_2_value} pieces a week, small batches</span>
             </p>
 
-            {/* Floating Mobile & Desktop Search Trigger Pill (Video 01:05) */}
-            <div className="mt-8">
-              <button
-                type="button"
-                onClick={openSearch}
-                className="flex w-full max-w-md items-center justify-between rounded-full bg-white/15 hover:bg-white/25 px-5 py-3 text-xs sm:text-sm text-white/80 backdrop-blur-md border border-white/25 shadow-lg transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <svg className="h-4 w-4 text-emerald-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                  </svg>
-                  <span>{c.header_search_placeholder}</span>
-                </div>
-                <kbd className="rounded-md bg-white/20 px-2 py-0.5 font-mono text-[11px] text-white group-hover:bg-emerald-500 transition-colors">
-                  ⌘K
-                </kbd>
-              </button>
-            </div>
           </div>
 
           {/* Right Column: Hero Visual Feature Card */}
-          <div className="relative mx-auto w-full max-w-sm sm:max-w-md">
+          <div style={{ "--rise-i": 5 } as React.CSSProperties} className="rise relative mx-auto w-full max-w-sm sm:max-w-md">
             <div className="relative aspect-[4/5] overflow-hidden rounded-3xl p-3 border border-white/20 shadow-2xl backdrop-blur-md bg-white/10">
               <div className="relative h-full w-full overflow-hidden rounded-2xl bg-soil/50">
                 <Image
@@ -177,16 +153,32 @@ export default function Home() {
             </div>
           </div>
         </Container>
-
-        {/* Ambient Bottom Scroll indicator */}
-        <div className="relative z-10 text-center text-white/50 text-xs flex flex-col items-center gap-1 pt-7">
-          <span>{c.hero_scroll_label}</span>
-          <span className="animate-bounce">↓</span>
-        </div>
+        <p className="relative z-10 pt-7 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-white/60">{c.hero_scroll_label}</p>
       </section>
 
+      {/* The actual range, drifting by — real names and live prices only,
+          nothing rendered when the catalogue has not loaded. Pauses on
+          hover; still under prefers-reduced-motion. */}
+      {products.length > 0 && (
+        <div className="marquee overflow-hidden border-b border-leaf-deep/10 bg-oat py-3.5" aria-label="The TeaRX range">
+          <div className="marquee-track flex w-max items-center gap-10 pr-10">
+            {[false, true].map((dup) => (
+              <span key={String(dup)} aria-hidden={dup || undefined} className="flex items-center gap-10">
+                {products.map((p) => (
+                  <span key={p.slug} className="flex items-baseline gap-2.5 whitespace-nowrap text-sm text-moss">
+                    {p.name}
+                    <span className="font-mono text-[13px] font-medium text-leaf-deep">₹{p.price}</span>
+                    <span aria-hidden className="ml-7 h-1 w-1 rounded-full bg-tea/70" />
+                  </span>
+                ))}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Featured Products Grid */}
-      <section className="py-14 sm:py-20 bg-kraft/50">
+      <section className="py-20 sm:py-28 bg-kraft/50">
         <Container>
           <Reveal>
             <div className="flex items-end justify-between gap-4">
@@ -227,11 +219,11 @@ export default function Home() {
       </section>
 
       {/* Bento Grid Section — Video 01:25 - 01:34 ("Everything you need") */}
-      <section className="py-14 sm:py-28 bg-oat">
+      <section className="py-20 sm:py-28 bg-oat">
         <Container>
           <Reveal>
             <div className="text-center max-w-2xl mx-auto mb-14">
-              <span className="inline-block text-xs font-bold uppercase tracking-[0.25em] text-tea mb-2">
+              <span className="inline-block font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--tea-ink)] mb-2">
                 {c.home_bento_tag}
               </span>
               <h2 className="font-display text-3xl sm:text-5xl font-bold text-soil">
@@ -405,7 +397,7 @@ export default function Home() {
         <Container>
           <Reveal>
             <div className="text-center max-w-xl mx-auto mb-12">
-              <span className="text-xs font-bold uppercase tracking-[0.25em] text-tea">{c.home_range_tag}</span>
+              <span className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--tea-ink)]">{c.home_range_tag}</span>
               <h2 className="font-display text-3xl sm:text-4xl font-bold text-soil mt-1">
                 {c.home_range_title}
               </h2>
@@ -469,7 +461,7 @@ export default function Home() {
       <section className="py-16 sm:py-32 bg-oat">
         <Container className="grid items-center gap-14 lg:grid-cols-2">
           <Reveal className="order-2 lg:order-1">
-            <span className="text-xs font-bold uppercase tracking-[0.25em] text-tea">{c.home_story_tag}</span>
+            <span className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[var(--tea-ink)]">{c.home_story_tag}</span>
             <h2 className="font-display text-3xl sm:text-5xl font-bold text-soil mt-2">
               {c.home_story_title}
             </h2>
@@ -498,7 +490,7 @@ export default function Home() {
                   <div className="flex items-center gap-3">
                     <BrandLogo className="h-9 w-9 ring-2 ring-white/50 shadow-soft" sizes="36px" />
                     <p className="text-xs font-medium flex items-center gap-2">
-                      <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                      <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden />
                       {c.home_story_caption}
                     </p>
                   </div>
