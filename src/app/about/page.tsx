@@ -24,6 +24,17 @@ export default function AboutPage() {
             <h2 className="text-2xl font-medium text-leaf-deep"><CText k="about_heading" /></h2>
           </div>
           <ContentParagraphs k="about_body" className="mt-4 space-y-4 text-base leading-relaxed text-moss" />
+          <p className="mt-8 border-t border-leaf-deep/10 pt-5 text-sm text-moss">
+            <a
+              href="https://www.linkedin.com/in/nikunj-kumar-tearx/"
+              target="_blank"
+              rel="noopener"
+              className="font-medium text-leaf-deep underline decoration-tea/50 underline-offset-4 transition-colors hover:text-tea"
+            >
+              Nikunj Kumar
+            </a>{" "}
+            — Co-founder of TeaRX
+          </p>
         </div>
 
         <div className="rounded-biophilic bg-leaf-deep p-8 text-oat shadow-natural">

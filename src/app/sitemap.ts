@@ -3,8 +3,11 @@ import {
   getSupabaseServer,
   isSupabaseServerConfigured,
 } from "@/lib/services/supabase-server";
+import { MAIN_SITE } from "@/lib/next-pack";
 
-const SITE = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || "";
+// Canonical public domain, not NEXT_PUBLIC_SITE_URL: that env var still
+// points at a stale domain, so every sitemap URL was a dead host.
+const SITE = MAIN_SITE;
 
 // Static routes that should be explicitly listed.
 const STATIC_PATHS: { path: string; priority: number; freq: "weekly" | "monthly" }[] = [
@@ -18,8 +21,6 @@ const STATIC_PATHS: { path: string; priority: number; freq: "weekly" | "monthly"
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  if (!SITE) return [];
-
   const urls: MetadataRoute.Sitemap = STATIC_PATHS.map(({ path, priority, freq }) => ({
     url: `${SITE}${path}`,
     lastModified: new Date(),

@@ -1,6 +1,9 @@
 import type { MetadataRoute } from "next";
+import { MAIN_SITE } from "@/lib/next-pack";
 
-const SITE = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") || "";
+// Canonical public domain, not NEXT_PUBLIC_SITE_URL: that env var still
+// points at a stale domain, which sent crawlers to a dead sitemap.
+const SITE = MAIN_SITE;
 
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -10,6 +13,6 @@ export default function robots(): MetadataRoute.Robots {
       // Private/order surfaces shouldn't be crawled.
       disallow: ["/admin", "/checkout", "/api/", "/auth/"],
     },
-    ...(SITE ? { sitemap: `${SITE}/sitemap.xml` } : {}),
+    sitemap: `${SITE}/sitemap.xml`,
   };
 }
