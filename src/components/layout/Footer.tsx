@@ -6,6 +6,7 @@ import { NAV_LINKS } from "@/lib/constants";
 import { useSiteContent } from "@/hooks/useSiteContent";
 import { NAV_CONTENT_KEYS } from "@/lib/site-content";
 import BrandLogo from "@/components/ui/BrandLogo";
+import TeaRippleLogo from "@/components/brand/TeaRippleLogo";
 import Container from "./Container";
 
 export default function Footer() {
@@ -111,9 +112,9 @@ export default function Footer() {
 
         {/* Giant Typographic Brand Banner (Video Frame 01:35) */}
         <div className="py-12 sm:py-16 text-center select-none overflow-hidden">
-          <BrandLogo
-            className="mx-auto mb-5 h-20 w-20 sm:h-24 sm:w-24 ring-2 ring-emerald-400/35 shadow-natural"
-            sizes="96px"
+          <TeaRippleLogo
+            variant="circle"
+            className="mx-auto mb-5 h-24 w-24 sm:h-28 sm:w-28 ring-2 ring-emerald-400/35 shadow-natural"
           />
           <div className="relative inline-block w-full">
             <span
