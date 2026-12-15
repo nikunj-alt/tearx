@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, type FormEvent } from "react";
 import { setLoggedInUser, type UserAccount } from "@/lib/services/auth";
 import BrandLogo from "@/components/ui/BrandLogo";
+import UserAvatar from "@/components/ui/UserAvatar";
 import TeaRippleLogo from "@/components/brand/TeaRippleLogo";
 import { useSession } from "@/hooks/useSession";
 import { LiquidMetalShader } from "@/components/ui/liquid-metal-shader";
@@ -148,7 +149,13 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
     setLoadingStep("Verifying account uniqueness...");
     setToastMessage(null);
 
+    const cleanName = name.trim().replace(/\s+/g, " ");
     const cleanId = userId.trim().toLowerCase();
+    if (cleanName.length < 2) {
+      setLoading(false);
+      showToast("Please enter your name and surname.", "error");
+      return;
+    }
     if (!/^[a-z0-9_.-]{3,24}$/.test(cleanId)) {
       setLoading(false);
       showToast("Username must be 3–24 characters: lowercase, numbers, _ . -", "error");
@@ -177,7 +184,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
       const newAccount: UserAccount = {
         userId: cleanId,
         password,
-        name: name || cleanId,
+        name: cleanName,
         email: email || `${cleanId}@tearx.local`,
         phone,
         address,
@@ -233,7 +240,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
 
       {/* Main Card */}
       <div
-        className="glass-strong relative w-full max-w-md overflow-hidden rounded-3xl border border-white/20 shadow-natural transition-all duration-300 md:flex md:max-w-3xl"
+        className="glass-strong relative w-full max-w-md max-h-[92vh] overflow-y-auto md:overflow-hidden rounded-3xl border border-white/20 shadow-natural transition-all duration-300 md:flex md:max-w-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Brand panel: the ported BhoomiX water-ripple logo fills the
@@ -511,15 +518,28 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
               <form onSubmit={handleRegister} className="space-y-3 max-h-[50vh] overflow-y-auto pr-1">
                 <div>
                   <label className="block text-[11px] font-semibold uppercase tracking-wider text-stone mb-1">
-                    Full Name
+                    Full Name (Name &amp; Surname) *
                   </label>
-                  <input
-                    type="text"
-                    placeholder="Aarav Sharma"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full rounded-xl border border-leaf-deep/20 bg-white/95 px-3.5 py-2 text-sm text-[#101D17] placeholder:text-[#4b6255] shadow-sm focus:border-leaf-deep focus:outline-none focus:ring-1 focus:ring-leaf-deep dark:border-white/15 dark:bg-[#0b1c15]/90 dark:text-[#edf4ee] dark:placeholder:text-[#9eb9ab]"
-                  />
+                  <div className="flex items-center gap-2.5">
+                    <UserAvatar
+                      name={name}
+                      userId={userId}
+                      email={email}
+                      size="md"
+                      className="shrink-0"
+                    />
+                    <input
+                      type="text"
+                      required
+                      placeholder="Aarav Sharma"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="w-full rounded-xl border border-leaf-deep/20 bg-white/95 px-3.5 py-2 text-sm text-[#101D17] placeholder:text-[#4b6255] shadow-sm focus:border-leaf-deep focus:outline-none focus:ring-1 focus:ring-leaf-deep dark:border-white/15 dark:bg-[#0b1c15]/90 dark:text-[#edf4ee] dark:placeholder:text-[#9eb9ab]"
+                    />
+                  </div>
+                  <p className="mt-1 text-[10px] text-stone">
+                    Your profile picture uses the first letter of your name &amp; surname.
+                  </p>
                 </div>
 
                 <div>

@@ -28,7 +28,9 @@ import {
 import { useAppSettings } from "@/context/AppSettingsContext";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useCart } from "@/components/cart/CartProvider";
+import { useDeviceProfile } from "@/hooks/useDeviceProfile";
 import BrandLogo from "@/components/ui/BrandLogo";
+import UserAvatar from "@/components/ui/UserAvatar";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -70,7 +72,11 @@ export default function Sidebar() {
   const { settings, updateSetting, openSettings, openAuth } = useAppSettings();
   const { user, signOut } = useAuth();
   const { items } = useCart();
+  const { isPhone } = useDeviceProfile();
   const [openGroup, setOpenGroup] = useState<string | null>("#craft");
+
+  // Remove the desktop dock completely on phones.
+  if (isPhone) return null;
 
   const collapsed = settings.sidebarCollapsed;
   const hindi = settings.language === "hi";
@@ -80,9 +86,6 @@ export default function Sidebar() {
   const toggleCollapsed = () => updateSetting("sidebarCollapsed", !collapsed);
   const isActive = (p: string) => (p === "/" ? pathname === "/" : pathname === p || pathname.startsWith(`${p}/`));
   const groupActive = (item: NavItem) => !!item.children?.some((c) => isActive(c.path));
-
-  const displayName = user?.name?.split(" ")[0] || (user?.userId ? `@${user.userId}` : "Guest");
-  const initials = (user?.name || user?.email || "TX").slice(0, 2).toUpperCase();
 
   const Row = ({ item }: { item: NavItem }) => {
     const Icon = item.icon;
@@ -288,16 +291,26 @@ export default function Sidebar() {
           <>
             <Link
               href="/my-orders"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl accent-grad text-[11px] font-bold text-white ring-2 ring-black/5 dark:ring-white/15"
-              title={displayName}
+              className="shrink-0 transition-transform hover:scale-105"
+              title={hindi ? "मेरा खाता" : "My Account"}
+              aria-label={hindi ? "मेरा खाता" : "My Account"}
             >
-              {initials}
+              <UserAvatar
+                name={user.name}
+                userId={user.userId}
+                email={user.email}
+                size="md"
+                showOnline
+              />
             </Link>
             {!collapsed && (
               <>
-                <span className="flex-1 truncate text-sm font-medium text-soil dark:text-white/85">
-                  {displayName}
-                </span>
+                <Link
+                  href="/my-orders"
+                  className="flex-1 truncate text-xs font-medium text-stone hover:text-soil dark:text-white/75 dark:hover:text-white"
+                >
+                  {hindi ? "मेरा खाता" : "My Account"}
+                </Link>
                 <button
                   type="button"
                   onClick={() => signOut()}

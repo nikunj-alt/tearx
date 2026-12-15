@@ -74,7 +74,7 @@ export default function Home() {
               <span>{c.hero_eyebrow}</span>
             </div>
 
-            <h1 className="font-serif-display text-5xl text-white sm:text-7xl lg:text-[5.25rem] drop-shadow-[0_2px_30px_rgba(0,0,0,0.5)]">
+            <h1 className="font-serif-display text-[2.65rem] leading-[1.02] text-white sm:text-7xl lg:text-[5.25rem] drop-shadow-[0_2px_30px_rgba(0,0,0,0.5)]">
               <RevealWords immediate text={c.hero_title} delay={0.1} stagger={0.1} />
               <span className="text-gold italic font-normal block mt-1">
                 <RevealWords immediate text={c.hero_title_accent} delay={0.45} stagger={0.1} />

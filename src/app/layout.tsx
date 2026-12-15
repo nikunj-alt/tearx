@@ -8,6 +8,7 @@ import { AuthProvider } from "@/components/auth/AuthProvider";
 import ClickSparks from "@/components/ui/ClickSparks";
 import DisableInspect from "@/components/ui/DisableInspect";
 import TeaSceneParallax from "@/components/ui/TeaSceneParallax";
+import DeviceAdapter from "@/components/layout/DeviceAdapter";
 import OfflineSupport from "@/components/offline/OfflineSupport";
 
 const bricolage = Bricolage_Grotesque({
@@ -60,6 +61,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 <ClickSparks />
                 <DisableInspect />
                 <TeaSceneParallax />
+                <DeviceAdapter />
                 <OfflineSupport />
               </CartProvider>
             </ProductCatalogProvider>
