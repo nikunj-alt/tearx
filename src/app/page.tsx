@@ -142,7 +142,7 @@ export default function Home() {
                   </div>
                 </div>
               </div>
-            </GlareHover>
+            </div>
 
             {/* Wireframe Globe Circular Badge */}
             <div className="glass-strong absolute -top-4 -right-4 flex items-center gap-3 rounded-2xl p-3 shadow-natural border border-tea/40 z-10 backdrop-blur-xl">
@@ -153,7 +153,7 @@ export default function Home() {
                 <p className="text-[10px] font-bold uppercase tracking-wider text-tea">{c.hero_badge_tag}</p>
                 <p className="font-display text-xs font-semibold text-leaf-deep">{c.hero_badge_title}</p>
               </div>
-            </GlareHover>
+            </div>
           </div>
         </Container>
         <p className="relative z-10 pt-7 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-white/60">{c.hero_scroll_label}</p>
@@ -326,7 +326,7 @@ export default function Home() {
                   </Link>
                 </div>
               </div>
-            </GlareHover>
+            </div>
 
             {/* Bento Card 3: Tea-Soil Seedling Pots */}
             <div className="rounded-3xl glass-strong border border-white/50 p-6 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
@@ -354,7 +354,7 @@ export default function Home() {
                   </Link>
                 </div>
               </div>
-            </GlareHover>
+            </div>
 
             <IngredientsFeature c={c} priceRange={priceRange} />
 
@@ -532,7 +532,7 @@ export default function Home() {
                   </div>
                 </div>
               </div>
-            </GlareHover>
+            </div>
           </Reveal>
         </Container>
       </section>
