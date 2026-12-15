@@ -5,7 +5,7 @@ import Link from "next/link";
 import Container from "@/components/layout/Container";
 import Button from "@/components/ui/Button";
 import SectionHeading from "@/components/ui/SectionHeading";
-import Reveal from "@/components/ui/Reveal";
+import Reveal, { RevealWords } from "@/components/ui/Reveal";
 import { CardStack, CardStackItem } from "@/components/ui/card-stack";
 import ProductCard from "@/components/product/ProductCard";
 import { processStepsFrom } from "@/lib/site-content";
@@ -16,6 +16,12 @@ import IngredientsFeature from "@/components/home/IngredientsFeature";
 import WireframeGlobe from "@/components/home/WireframeGlobe";
 import { ArrowRightIcon } from "@/components/icons";
 import BrandLogo from "@/components/ui/BrandLogo";
+import LiquidMetalButton from "@/components/ui/LiquidMetalButton";
+import InteractiveHoverButton from "@/components/ui/InteractiveHoverButton";
+import TubelightNavBar from "@/components/ui/TubelightNavBar";
+import GalleryHoverGrid from "@/components/ui/GalleryHoverGrid";
+import GlareHover from "@/components/ui/GlareHover";
+import { Home as HomeIcon, ShoppingBag, Compass, BookOpen, MapPin } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
 import { useSiteContent } from "@/hooks/useSiteContent";
 
@@ -50,7 +56,7 @@ export default function Home() {
       <InTransitBand />
 
       {/* Hero — Fullscreen Cinematic Mountain Sunset */}
-      <section className="relative isolate overflow-hidden flex flex-col pt-8 pb-8 sm:pt-12 sm:pb-10">
+      <section className="relative isolate overflow-hidden flex min-h-[78vh] flex-col justify-center pt-8 pb-10 sm:pt-12 sm:pb-12">
         {/* Cinematic Mountain Sunset Background Image */}
         <div className="absolute inset-0 z-0">
           <Image
@@ -60,41 +66,38 @@ export default function Home() {
             priority
             className="object-cover object-center"
           />
-          {/* Moody atmospheric gradients & vignettes matching video */}
-          <div className="absolute inset-0 bg-gradient-to-t from-soil via-soil/60 to-soil/40" />
-          <div className="absolute inset-0 bg-gradient-to-r from-soil/80 via-transparent to-soil/70" />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,transparent_0%,rgba(16,29,23,0.7)_100%)]" />
+          {/* Moody atmospheric gradients & vignettes matching BhoomiX editorial style */}
+          <div className="absolute inset-0 bg-gradient-to-t from-[#081510] via-[#0c2018]/65 to-[#081510]/45" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#07140f]/85 via-transparent to-[#07140f]/75" />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,transparent_0%,rgba(8,21,16,0.75)_100%)]" />
         </div>
 
-        <Container className="relative z-10 grid items-center gap-8 sm:gap-12 lg:grid-cols-[1.1fr_0.9fr]">
-          {/* Left Column: Typographic Hero */}
+        <Container className="relative z-10 grid items-center gap-8 sm:gap-12 lg:grid-cols-[1.15fr_0.85fr]">
+          {/* Left Column: Editorial Serif Hero */}
           <div className="max-w-2xl text-left">
             {/* Micro Eyebrow */}
-            <div style={{ "--rise-i": 0 } as React.CSSProperties} className="rise mb-6 inline-flex items-center gap-2.5 rounded-full bg-white/10 pl-1.5 pr-4 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-emerald-200 backdrop-blur-md border border-white/15">
+            <div style={{ "--rise-i": 0 } as React.CSSProperties} className="rise mb-6 inline-flex items-center gap-2.5 rounded-full bg-white/10 pl-1.5 pr-4 py-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#f3e2bd] backdrop-blur-md border border-white/15">
               <BrandLogo className="h-6 w-6 ring-1 ring-white/40" sizes="24px" priority />
               <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden />
               <span>{c.hero_eyebrow}</span>
             </div>
 
-            <h1 style={{ "--rise-i": 1 } as React.CSSProperties} className="rise font-display text-4xl font-extrabold tracking-[-0.03em] text-white sm:text-6xl lg:text-7xl leading-[1.05]">
-              {c.hero_title}{" "}
-              <span className="font-serif italic font-normal text-amber-200">{c.hero_title_accent}</span>
+            <h1 className="font-serif-display text-5xl text-white sm:text-7xl lg:text-[5.25rem] drop-shadow-[0_2px_30px_rgba(0,0,0,0.5)]">
+              <RevealWords immediate text={c.hero_title} delay={0.1} stagger={0.1} />
+              <span className="text-gold italic font-normal block mt-1">
+                <RevealWords immediate text={c.hero_title_accent} delay={0.45} stagger={0.1} />
+              </span>
             </h1>
 
             {/* Subtitle */}
-            <p style={{ "--rise-i": 2 } as React.CSSProperties} className="rise mt-6 max-w-[65ch] text-base sm:text-lg leading-relaxed text-stone-200">
+            <p style={{ "--rise-i": 2 } as React.CSSProperties} className="rise mt-6 max-w-[60ch] text-base sm:text-lg leading-relaxed text-white/80">
               {c.hero_subtitle}
             </p>
 
-            {/* Dual pill actions — links, not buttons nested in links */}
-            <div style={{ "--rise-i": 3 } as React.CSSProperties} className="rise mt-8 flex flex-wrap items-center gap-3">
-              <Link href="/products" className="group inline-flex min-h-12 items-center gap-2.5 rounded-full bg-white px-7 text-sm font-semibold text-soil shadow-[inset_0_1px_0_rgb(255_255_255/0.6)] transition-[background-color,transform] duration-200 [transition-timing-function:var(--ease-out)] hover:bg-stone-100 active:scale-[0.97]">
-                <span>{c.hero_cta_primary}</span>
-                <ArrowRightIcon className="h-4 w-4 transition-transform duration-200 [transition-timing-function:var(--ease-out)] group-hover:translate-x-[3px] motion-reduce:transform-none" />
-              </Link>
-              <Link href="/process" className="inline-flex min-h-12 items-center rounded-full border border-white/30 bg-white/10 px-7 text-sm font-semibold text-white backdrop-blur-md transition-[background-color,transform] duration-200 [transition-timing-function:var(--ease-out)] hover:bg-white/20 active:scale-[0.97]">
-                {c.hero_cta_secondary}
-              </Link>
+            {/* BhoomiX-style LiquidMetal + InteractiveHover CTAs */}
+            <div style={{ "--rise-i": 3 } as React.CSSProperties} className="rise mt-8 flex flex-wrap items-center gap-4">
+              <LiquidMetalButton href="/products" label={c.hero_cta_primary} width={196} />
+              <InteractiveHoverButton href="/process" text={c.hero_cta_secondary} variant="glass" />
             </div>
 
             {/* Buy path above the fold: real price range + payment, from live settings */}
@@ -139,7 +142,7 @@ export default function Home() {
                   </div>
                 </div>
               </div>
-            </div>
+            </GlareHover>
 
             {/* Wireframe Globe Circular Badge */}
             <div className="glass-strong absolute -top-4 -right-4 flex items-center gap-3 rounded-2xl p-3 shadow-natural border border-tea/40 z-10 backdrop-blur-xl">
@@ -150,11 +153,24 @@ export default function Home() {
                 <p className="text-[10px] font-bold uppercase tracking-wider text-tea">{c.hero_badge_tag}</p>
                 <p className="font-display text-xs font-semibold text-leaf-deep">{c.hero_badge_title}</p>
               </div>
-            </div>
+            </GlareHover>
           </div>
         </Container>
         <p className="relative z-10 pt-7 text-center font-mono text-[11px] uppercase tracking-[0.14em] text-white/60">{c.hero_scroll_label}</p>
       </section>
+
+      {/* Route-aware Tubelight quick-nav strip */}
+      <div className="scrollbar-hide mt-8 mb-4 flex justify-center overflow-x-auto px-4">
+        <TubelightNavBar
+          items={[
+            { name: "Home", url: "/", icon: HomeIcon },
+            { name: "Market", url: "/products", icon: ShoppingBag },
+            { name: "Process", url: "/process", icon: Compass },
+            { name: "Guides", url: "/guides", icon: BookOpen },
+            { name: "Find Us", url: "/find-us", icon: MapPin },
+          ]}
+        />
+      </div>
 
       {/* The actual range, drifting by — real names and live prices only,
           nothing rendered when the catalogue has not loaded. Pauses on
@@ -239,7 +255,7 @@ export default function Home() {
           <div className="grid gap-6 md:grid-cols-3 lg:grid-cols-4">
             
             {/* Bento Card 1: Featured Spotlight Product (2 cols) */}
-            <div className="md:col-span-2 lg:col-span-2 rounded-3xl glass-strong border border-white/50 overflow-hidden p-6 sm:p-8 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
+            <GlareHover className="md:col-span-2 lg:col-span-2 rounded-3xl glass-strong border border-white/50 dark:border-white/15 p-6 sm:p-8 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
               <div className="flex items-center justify-between pb-4">
                 <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800 border border-emerald-200">
                   {c.home_spotlight_badge}
@@ -282,7 +298,7 @@ export default function Home() {
                   </div>
                 </div>
               </div>
-            </div>
+            </GlareHover>
 
             {/* Bento Card 2: Leaf Coaster Set */}
             <div className="rounded-3xl glass-strong border border-white/50 p-6 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
@@ -310,7 +326,7 @@ export default function Home() {
                   </Link>
                 </div>
               </div>
-            </div>
+            </GlareHover>
 
             {/* Bento Card 3: Tea-Soil Seedling Pots */}
             <div className="rounded-3xl glass-strong border border-white/50 p-6 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
@@ -338,7 +354,7 @@ export default function Home() {
                   </Link>
                 </div>
               </div>
-            </div>
+            </GlareHover>
 
             <IngredientsFeature c={c} priceRange={priceRange} />
 
@@ -391,6 +407,26 @@ export default function Home() {
           </div>
         </Container>
       </section>
+
+      {/* BhoomiX MagicBento Craft Gallery */}
+      {products.length > 0 && (
+        <section className="py-14 sm:py-20">
+          <Container>
+            <GalleryHoverGrid
+              heading={c.home_bento_title}
+              subheading={c.home_bento_subtitle}
+              items={products.slice(0, 6).map((p) => ({
+                id: p.slug,
+                title: p.name,
+                summary: p.shortDescription,
+                url: `/products/${p.slug}`,
+                image: p.image,
+                badge: `₹${p.price}`,
+              }))}
+            />
+          </Container>
+        </section>
+      )}
 
       {/* The Range: 3D Swiping Card Stack Carousel */}
       <section className="bg-kraft/80 py-16 sm:py-32 border-y border-leaf-deep/10">
@@ -496,7 +532,7 @@ export default function Home() {
                   </div>
                 </div>
               </div>
-            </div>
+            </GlareHover>
           </Reveal>
         </Container>
       </section>

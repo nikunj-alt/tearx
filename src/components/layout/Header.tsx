@@ -19,9 +19,8 @@ import { NAV_CONTENT_KEYS, type SiteContent } from "@/lib/site-content";
 
 export default function Header() {
   const { openCart } = useCart();
-  const [isAuthOpen, setIsAuthOpen] = useState(false);
   const { user, signOut, refresh } = useAuth();
-  const { settings, updateSetting, openSettings, openSearch } = useAppSettings();
+  const { settings, updateSetting, openSettings, openSearch, isAuthOpen, openAuth, closeAuth } = useAppSettings();
   const c = useSiteContent();
 
   const [notifOpen, setNotifOpen] = useState(false);
@@ -37,11 +36,22 @@ export default function Header() {
 
   return (
     <>
-      <header className="sticky top-3 z-40 px-3 sm:px-6">
-        <div className="glass-strong mx-auto flex h-16 max-w-7xl items-center justify-between rounded-full border border-black/5 px-4 sm:px-6 shadow-soft backdrop-blur-md transition-all">
-          
-          {/* Left: Brand Logo & Title with live green dot */}
-          <div className="flex items-center gap-3">
+      <header className="sticky top-3 z-40 mx-3 lg:mx-4 xl:mx-6">
+        <div
+          className="relative mx-auto flex h-[68px] max-w-7xl items-center justify-between gap-2.5 overflow-hidden rounded-[24px] border px-3 backdrop-blur-2xl sm:gap-3 sm:px-4
+                     border-black/[0.06] bg-gradient-to-b from-white/85 to-white/70
+                     shadow-[0_1px_0_rgba(255,255,255,0.95)_inset,0_2px_6px_rgba(30,40,60,0.05),0_22px_60px_-18px_rgba(30,40,60,0.22)]
+                     dark:border-white/[0.12] dark:from-[#0e261d]/85 dark:to-[#081711]/80
+                     dark:shadow-[0_1px_0_rgba(255,255,255,0.16)_inset,0_22px_60px_-18px_rgba(0,0,0,0.65)]"
+        >
+          {/* Specular top edge highlight */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/80 to-transparent dark:via-[#f3e2bd]/35"
+          />
+
+          {/* Left: Brand Logo & Title (the desktop dock owns this on lg+) */}
+          <div className="flex items-center gap-3 lg:hidden">
             <Link href="/" className="flex items-center gap-2.5 group">
               <BrandLogo
                 className="h-10 w-10 ring-2 ring-emerald-500/35 group-hover:ring-emerald-500 transition-all shadow-sm"
@@ -49,7 +59,7 @@ export default function Header() {
                 priority
               />
               <div className="flex items-center gap-1.5">
-                <span className="font-display text-lg font-bold tracking-tight text-soil">
+                <span className="font-display text-lg font-bold tracking-tight text-soil dark:text-white">
                   {c.store_name}
                 </span>
                 <span className="h-2 w-2 rounded-full bg-emerald-500 ml-0.5" title="Online" />
@@ -57,20 +67,20 @@ export default function Header() {
             </Link>
           </div>
 
-          {/* Center: Search Pill (Video 00:58) */}
-          <div className="flex-1 max-w-sm mx-4 hidden lg:block">
+          {/* Center: Search Pill */}
+          <div className="flex-1 max-w-sm lg:max-w-md hidden lg:block">
             <button
               type="button"
               onClick={openSearch}
-              className="flex min-w-0 w-full items-center justify-between gap-2 rounded-full bg-white/60 hover:bg-white px-4 py-2 text-xs text-stone border border-black/5 shadow-sm transition-all group"
+              className="flex min-w-0 w-full items-center justify-between gap-2 rounded-full bg-white/60 hover:bg-white px-4 py-2 text-xs text-stone border border-black/5 shadow-sm transition-all group dark:border-white/12 dark:bg-white/[0.08] dark:text-white/75 dark:hover:bg-white/[0.14] dark:hover:text-white"
             >
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <svg className="h-4 w-4 shrink-0 text-tea group-hover:text-leaf-deep transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg className="h-4 w-4 shrink-0 text-tea group-hover:text-leaf-deep dark:group-hover:text-[#f3e2bd] transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
                 <span className="truncate">{c.header_search_placeholder}</span>
               </div>
-              <kbd className="hidden shrink-0 sm:inline-block rounded-md bg-black/5 px-2 py-0.5 font-mono text-[10px] text-stone group-hover:bg-leaf-deep group-hover:text-white transition-colors">
+              <kbd className="hidden shrink-0 sm:inline-block rounded-md bg-black/5 px-2 py-0.5 font-mono text-[10px] text-stone group-hover:bg-leaf-deep group-hover:text-white transition-colors dark:bg-white/10 dark:text-white/70">
                 ⌘K
               </kbd>
             </button>
@@ -101,7 +111,7 @@ export default function Header() {
             <button
               type="button"
               onClick={() => { setNotifOpen(false); updateSetting("language", isHindi ? "en" : "hi"); }}
-              className="hidden lg:flex items-center gap-1 rounded-full bg-white/60 hover:bg-white px-3 py-1.5 text-xs font-semibold text-soil border border-black/5 shadow-sm transition-all"
+              className="hidden lg:flex items-center gap-1 rounded-full bg-white/60 hover:bg-white px-3 py-1.5 text-xs font-semibold text-soil border border-black/5 shadow-sm transition-all dark:border-white/15 dark:bg-white/10 dark:text-white/85 dark:hover:bg-white/15"
               title="Change Language"
             >
               <Globe size={14} strokeWidth={1.5} aria-hidden />
@@ -204,7 +214,7 @@ export default function Header() {
               </div>
             ) : (
               <button
-                onClick={() => setIsAuthOpen(true)}
+                onClick={openAuth}
                 className="shrink-0 whitespace-nowrap rounded-full bg-leaf-deep hover:bg-sprout-dark px-4 py-1.5 text-xs font-semibold text-white shadow-soft transition-all"
               >
                 {c.header_sign_in}
@@ -255,7 +265,7 @@ export default function Header() {
       {/* Modals */}
       <AccountModal
         isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
+        onClose={closeAuth}
         onSuccess={() => refresh()}
       />
       <SettingsModal />
@@ -292,7 +302,9 @@ function ActiveNavLinks() {
             data-active={isActive}
             aria-current={isActive ? "page" : undefined}
             className={`nav-underline py-1 transition-colors duration-200 ${
-              isActive ? "text-leaf-deep font-bold" : "text-stone hover:text-leaf-deep"
+              isActive
+                ? "text-leaf-deep font-bold dark:text-[#f3e2bd]"
+                : "text-stone hover:text-leaf-deep dark:text-white/70 dark:hover:text-[#f3e2bd]"
             }`}
           >
             {navLabel(link.href, link.label, hindi, c)}
@@ -321,7 +333,7 @@ function MobileNavLinks({ onNavigate }: { onNavigate: () => void }) {
             className={`rounded-2xl px-4 py-3 text-sm font-semibold transition-colors ${
               isActive
                 ? "bg-leaf-deep text-white"
-                : "bg-white/50 text-leaf-deep hover:bg-white"
+                : "bg-white/50 text-leaf-deep hover:bg-white dark:bg-white/10 dark:text-[#f3e2bd] dark:hover:bg-white/15"
             }`}
           >
             {navLabel(link.href, link.label, hindi, c)}

@@ -115,11 +115,120 @@ html.dark body {
 
 html.dark body::before {
   background:
-    linear-gradient(180deg, rgba(10, 26, 20, 0.72) 0%, rgba(13, 32, 24, 0.56) 45%, rgba(8, 19, 14, 0.88) 100%),
+    linear-gradient(180deg, rgba(8, 22, 16, 0.74) 0%, rgba(10, 28, 20, 0.56) 45%, rgba(6, 16, 12, 0.90) 100%),
     url('/images/mountain_sunset.jpg');
   background-size: cover, cover;
   background-position: center, center;
   background-repeat: no-repeat;
+}
+
+/* Dark-glass section & text readability across storefront pages */
+html.dark .text-leaf-deep {
+  color: #6ee7b7;
+}
+html.dark .text-soil {
+  color: #edf4ee;
+}
+html.dark .text-moss {
+  color: #b4cabd;
+}
+html.dark .bg-oat {
+  background-color: rgba(10, 23, 17, 0.35);
+}
+html.dark .bg-kraft,
+html.dark .bg-kraft\/50,
+html.dark .bg-kraft\/80 {
+  background-color: rgba(13, 30, 22, 0.52);
+}
+html.dark .bg-white\/70,
+html.dark .bg-white\/80,
+html.dark .bg-white\/60 {
+  background-color: rgba(17, 36, 27, 0.62);
+}
+html.dark .border-leaf-deep\/10,
+html.dark .border-leaf-deep\/15,
+html.dark .border-leaf-deep\/20,
+html.dark .border-black\/5 {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Editorial serif + BhoomiX accents in TeaRX chai-green & gold */
+.font-serif-display {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  line-height: 0.95;
+}
+.eyebrow {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+.text-gold {
+  color: #c99730;
+}
+html.dark .text-gold {
+  color: #f3e2bd;
+}
+.accent-grad {
+  background: linear-gradient(135deg, #176B52 0%, #c99730 100%);
+}
+.accent-grad-v {
+  background: linear-gradient(180deg, #34d399 0%, #c99730 100%);
+}
+.accent-solid {
+  background: #176B52;
+}
+.accent-ink {
+  color: #ffffff;
+}
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* MagicBento 3D tilt + spotlight cards */
+.bento-card {
+  position: relative;
+  min-height: 230px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(12, 30, 22, 0.72);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.14) inset,
+    0 22px 50px -20px rgba(0, 0, 0, 0.65);
+  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1), border-color 300ms ease, box-shadow 300ms ease;
+}
+.bento-card:hover {
+  border-color: rgba(243, 226, 189, 0.42);
+  box-shadow:
+    0 1px 0 rgba(243, 226, 189, 0.25) inset,
+    0 28px 65px -18px rgba(0, 0, 0, 0.78);
+}
+.bento-spot {
+  background: radial-gradient(
+    280px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(243, 226, 189, 0.2),
+    rgba(23, 107, 82, 0.12) 40%,
+    transparent 70%
+  );
+}
+
+@keyframes shiny-sweep {
+  0% { background-position: 100%; }
+  100% { background-position: -100%; }
+}
+.shiny-text {
+  background-image: linear-gradient(120deg, rgba(243, 226, 189, 0.75) 40%, rgba(255, 255, 255, 1) 50%, rgba(243, 226, 189, 0.75) 60%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shiny-sweep 6s linear infinite;
 }
 
 html.dark .glass {

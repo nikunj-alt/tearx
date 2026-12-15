@@ -17,7 +17,7 @@ export interface AppSettings {
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
-  theme: "light",
+  theme: "dark",
   language: "en",
   animations: true,
   compactLayout: false,
@@ -38,6 +38,9 @@ interface AppSettingsContextType {
   isSearchOpen: boolean;
   openSearch: () => void;
   closeSearch: () => void;
+  isAuthOpen: boolean;
+  openAuth: () => void;
+  closeAuth: () => void;
 }
 
 const AppSettingsContext = createContext<AppSettingsContextType | undefined>(undefined);
@@ -46,15 +49,21 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isAuthOpen, setIsAuthOpen] = useState(false);
 
-  // Load from localStorage on mount scheduled via microtask
+  // Load from localStorage on mount scheduled via microtask.
+  // One-time migration to dark-glass editorial default while preserving
+  // subsequent user light/dark toggles.
   useEffect(() => {
     Promise.resolve().then(() => {
       try {
         const stored = localStorage.getItem("tearx_settings");
-        if (stored) {
-          setSettings((prev) => ({ ...prev, ...JSON.parse(stored) }));
+        const parsed = stored ? (JSON.parse(stored) as Partial<AppSettings>) : {};
+        if (!localStorage.getItem("tearx_theme_v2")) {
+          localStorage.setItem("tearx_theme_v2", "1");
+          parsed.theme = "dark";
         }
+        setSettings((prev) => ({ ...prev, ...parsed }));
       } catch {
         // ignore
       }
@@ -122,6 +131,9 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
         isSearchOpen,
         openSearch: () => setIsSearchOpen(true),
         closeSearch: () => setIsSearchOpen(false),
+        isAuthOpen,
+        openAuth: () => setIsAuthOpen(true),
+        closeAuth: () => setIsAuthOpen(false),
       }}
     >
       {children}

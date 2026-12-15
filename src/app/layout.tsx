@@ -49,7 +49,7 @@ export async function generateMetadata() {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const initialProducts = await getInitialProducts();
   return (
-    <html lang="en" className={`${bricolage.variable} ${inter.variable} ${cormorant.variable} h-full antialiased`}>
+    <html lang="en" className={`${bricolage.variable} ${inter.variable} ${cormorant.variable} dark h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <AppSettingsProvider>
           <AuthProvider>

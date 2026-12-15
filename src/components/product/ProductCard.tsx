@@ -8,6 +8,7 @@ import { formatINR } from "@/lib/utils";
 import { useSiteContent } from "@/hooks/useSiteContent";
 import { categoryLabel } from "@/lib/site-content";
 import { useCart } from "@/components/cart/CartProvider";
+import GlareHover from "@/components/ui/GlareHover";
 
 export default function ProductCard({ product }: { product: Product }) {
   const c = useSiteContent();
@@ -17,14 +18,16 @@ export default function ProductCard({ product }: { product: Product }) {
       onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect();
         e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
         e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`); }}
-      className="spot-card group flex flex-col overflow-hidden rounded-biophilic border border-black/5 bg-white/70 shadow-soft transition-[transform,box-shadow,border-color] duration-200 [transition-timing-function:var(--ease-out)] hover:-translate-y-0.5 hover:border-leaf-deep/25 hover:shadow-natural motion-reduce:transform-none">
+      className="spot-card group flex flex-col overflow-hidden rounded-biophilic border border-black/5 bg-white/75 backdrop-blur-xl shadow-soft transition-[transform,box-shadow,border-color] duration-200 [transition-timing-function:var(--ease-out)] hover:-translate-y-0.5 hover:border-leaf-deep/25 hover:shadow-natural dark:border-white/12 dark:bg-[#0d2219]/75 dark:hover:border-[#f3e2bd]/35 motion-reduce:transform-none">
       <Link href={`/products/${product.slug}`} className="relative block aspect-square overflow-hidden bg-kraft">
-        <Image
-          src={product.image}
-          alt={product.name}
-          fill
-          className="object-cover transition-transform duration-500 [transition-timing-function:var(--ease-out)] group-hover:scale-[1.03] motion-reduce:transform-none"
-        />
+        <GlareHover className="h-full w-full">
+          <Image
+            src={product.image}
+            alt={product.name}
+            fill
+            className="object-cover transition-transform duration-500 [transition-timing-function:var(--ease-out)] group-hover:scale-[1.04] motion-reduce:transform-none"
+          />
+        </GlareHover>
         {!product.inStock && (
           <span className="absolute left-4 top-4 rounded-full bg-soil/85 px-3 py-1 text-xs font-medium text-oat">
             {c.product_back_soon}

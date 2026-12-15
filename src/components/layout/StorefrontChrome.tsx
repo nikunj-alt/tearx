@@ -4,20 +4,32 @@ import { Suspense, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import Header from "./Header";
 import Footer from "./Footer";
+import Sidebar from "./Sidebar";
 import CartDrawer from "@/components/cart/CartDrawer";
 import CookieConsent from "@/components/cookie/CookieConsent";
+import { useAppSettings } from "@/context/AppSettingsContext";
+import { cn } from "@/lib/utils";
 
 function Chrome({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { settings } = useAppSettings();
   if (pathname?.startsWith("/admin")) return <main className="flex-1">{children}</main>;
   return (
-    <>
-      <Header />
-      <main className="flex-1">{children}</main>
-      <Footer />
+    <div className="flex min-h-screen flex-col">
+      <Sidebar />
+      <div
+        className={cn(
+          "flex flex-1 flex-col transition-[padding] duration-300",
+          settings.sidebarCollapsed ? "lg:pl-[92px]" : "lg:pl-[280px]",
+        )}
+      >
+        <Header />
+        <main className="flex-1">{children}</main>
+        <Footer />
+      </div>
       <CartDrawer />
       <CookieConsent />
-    </>
+    </div>
   );
 }
 

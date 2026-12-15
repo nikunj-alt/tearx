@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { motion } from "framer-motion";
 
 /** Scroll reveal, once. Server HTML and no-JS stay fully visible: the
  *  hidden state is only armed after mount, only for content still below
@@ -35,9 +36,66 @@ export default function Reveal({
     return () => io.disconnect();
   }, []);
   return (
-    <div ref={ref} className={className}
-      style={delay ? ({ "--reveal-delay": `${Math.round(delay * 1000)}ms` } as React.CSSProperties) : undefined}>
+    <div
+      ref={ref}
+      className={className}
+      style={delay ? ({ "--reveal-delay": `${Math.round(delay * 1000)}ms` } as React.CSSProperties) : undefined}
+    >
       {children}
     </div>
+  );
+}
+
+/**
+ * Word-by-word reveal for display headlines. Each word rises and unblurs on a
+ * stagger — adapted from BhoomiX for TeaRX editorial headlines.
+ */
+export function RevealWords({
+  text,
+  className = "",
+  delay = 0,
+  stagger = 0.09,
+  immediate = false,
+}: {
+  text: string;
+  className?: string;
+  delay?: number;
+  stagger?: number;
+  immediate?: boolean;
+}) {
+  const lines = text.split("\n");
+  let index = 0;
+
+  return (
+    <span className={className}>
+      {lines.map((line, li) => (
+        <span key={li} className="block overflow-hidden">
+          {line.split(" ").filter(Boolean).map((word) => {
+            const i = index++;
+            return (
+              <motion.span
+                key={`${li}-${i}`}
+                className="inline-block"
+                initial={{ opacity: 0, y: "0.45em", filter: "blur(8px)" }}
+                {...(immediate
+                  ? { animate: { opacity: 1, y: 0, filter: "blur(0px)" } }
+                  : {
+                      whileInView: { opacity: 1, y: 0, filter: "blur(0px)" },
+                      viewport: { once: true },
+                    })}
+                transition={{
+                  duration: 0.9,
+                  delay: delay + i * stagger,
+                  ease: [0.16, 1, 0.3, 1],
+                }}
+              >
+                {word}
+                {"\u00A0"}
+              </motion.span>
+            );
+          })}
+        </span>
+      ))}
+    </span>
   );
 }
