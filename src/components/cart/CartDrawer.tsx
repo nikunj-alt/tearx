@@ -28,7 +28,7 @@ export default function CartDrawer() {
   return (
     <>
       <div
-        className={`fixed inset-0 z-40 bg-soil/40 transition-opacity duration-300 ${
+        className={`fixed inset-0 z-40 bg-black/55 transition-opacity duration-300 ${
           isOpen ? "opacity-100" : "pointer-events-none opacity-0"
         }`}
         onClick={closeCart}

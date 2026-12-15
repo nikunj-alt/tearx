@@ -27,8 +27,8 @@ export default function CategoryFilter({ products }: { products: Product[] }) {
             onClick={() => setActive(tab)}
             className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
               active === tab
-                ? "bg-leaf-deep text-oat"
-                : "bg-white/50 text-moss hover:bg-white/80 hover:text-leaf-deep"
+                ? "bg-leaf-deep text-white"
+                : "bg-white/85 text-moss hover:bg-white hover:text-leaf-deep dark:bg-white/10 dark:text-white/80 dark:hover:bg-white/15 dark:hover:text-white"
             }`}
           >
             {tab === "all" ? c.shop_all_label : categoryLabel(c, tab, categoryLabels[tab])}

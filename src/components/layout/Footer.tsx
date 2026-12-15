@@ -12,7 +12,7 @@ import Container from "./Container";
 export default function Footer() {
   const c = useSiteContent();
   return (
-    <footer className="relative mt-auto overflow-hidden bg-soil text-oat border-t border-leaf-deep/20 pt-16 pb-8">
+    <footer className="relative mt-auto overflow-hidden bg-[#071510] text-[#edf4ee] border-t border-white/10 pt-16 pb-8">
       {/* Background ambient lighting */}
       <div
         className="pointer-events-none absolute inset-0 opacity-20"
@@ -35,42 +35,42 @@ export default function Footer() {
                 {c.store_name}
               </span>
             </div>
-            <p className="mt-3 text-xs leading-relaxed text-stone/80">
+            <p className="mt-3 text-xs leading-relaxed text-white/75">
               {c.footer_blurb}
             </p>
-            <div className="mt-4 flex items-center gap-2 text-[11px] text-emerald-400">
+            <div className="mt-4 flex items-center gap-2 text-[11px] text-emerald-300">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
               <span>{c.footer_badge}</span>
             </div>
           </div>
 
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-tea">{c.footer_explore_title}</h3>
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#f3e2bd]">{c.footer_explore_title}</h3>
             <ul className="mt-3 space-y-2 text-xs">
               {NAV_LINKS.map((link) => (
                 <li key={link.href}>
-                  <Link href={link.href} className="text-stone hover:text-white transition-colors">
+                  <Link href={link.href} className="text-white/70 hover:text-white transition-colors">
                     {c[NAV_CONTENT_KEYS[link.href]] ?? link.label}
                   </Link>
                 </li>
               ))}
               <li>
-                <Link href="/my-orders" className="text-stone hover:text-white transition-colors">
+                <Link href="/my-orders" className="text-white/70 hover:text-white transition-colors">
                   {c.header_my_orders}
                 </Link>
               </li>
               <li>
-                <Link href="/find-us" className="text-stone hover:text-white transition-colors">
+                <Link href="/find-us" className="text-white/70 hover:text-white transition-colors">
                   {c.nav_find_us}
                 </Link>
               </li>
               <li>
-                <a href="https://tearx-vendors.vercel.app" className="text-stone hover:text-white transition-colors">
+                <a href="https://tearx-vendors.vercel.app" className="text-white/70 hover:text-white transition-colors">
                   For chai vendors &amp; shops
                 </a>
               </li>
               <li>
-                <a href="https://tearx-vendors.vercel.app/portal" className="text-stone hover:text-white transition-colors">
+                <a href="https://tearx-vendors.vercel.app/portal" className="text-white/70 hover:text-white transition-colors">
                   Vendor portal login
                 </a>
               </li>
@@ -78,8 +78,8 @@ export default function Footer() {
           </div>
 
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-tea">{c.footer_contact_title}</h3>
-            <ul className="mt-3 space-y-2 text-xs text-stone">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#f3e2bd]">{c.footer_contact_title}</h3>
+            <ul className="mt-3 space-y-2 text-xs text-white/70">
               <li>
                 <a href={`mailto:${c.contact_email}`} className="hover:text-white transition-colors">
                   {c.contact_email}
@@ -97,11 +97,11 @@ export default function Footer() {
           </div>
 
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-tea">{c.footer_promise_title}</h3>
-            <p className="mt-3 text-xs leading-relaxed text-stone">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#f3e2bd]">{c.footer_promise_title}</h3>
+            <p className="mt-3 text-xs leading-relaxed text-white/70">
               {c.footer_promise}
             </p>
-            <div className="mt-4 rounded-xl bg-white/5 p-3 border border-white/5">
+            <div className="mt-4 rounded-xl bg-white/[0.06] p-3 border border-white/10">
               <p className="text-[11px] font-medium text-white/90">{c.footer_recipe_title}</p>
               <Link href="/process" className="text-[11px] text-emerald-300 hover:underline mt-0.5 inline-block">
                 {c.footer_recipe_cta}
@@ -114,29 +114,29 @@ export default function Footer() {
         <div className="py-12 sm:py-16 text-center select-none overflow-hidden">
           <TeaRippleLogo
             variant="circle"
-            className="mx-auto mb-5 h-24 w-24 sm:h-28 sm:w-28 ring-2 ring-emerald-400/35 shadow-natural"
+            className="mx-auto mb-5 h-24 w-24 sm:h-28 sm:w-28 ring-2 ring-[#f3e2bd]/35 shadow-natural"
           />
           <div className="relative inline-block w-full">
             <span
-              className="font-display font-black tracking-widest text-[14vw] sm:text-[13vw] leading-none uppercase text-transparent bg-clip-text bg-gradient-to-b from-white/25 via-emerald-500/15 to-transparent transition-all hover:from-white/40 hover:via-emerald-400/30"
+              className="font-display font-black tracking-widest text-[14vw] sm:text-[13vw] leading-none uppercase text-transparent bg-clip-text bg-gradient-to-b from-white/35 via-[#f3e2bd]/20 to-emerald-400/5 transition-all hover:from-white/50 hover:via-[#f3e2bd]/35"
               style={{
-                textShadow: "0 0 80px rgba(30,122,95,0.2)",
+                textShadow: "0 0 80px rgba(30,122,95,0.28)",
               }}
             >
               {c.footer_banner}
             </span>
             <div className="mt-[-2vw] sm:mt-[-2.5vw] flex items-center justify-center gap-3">
-              <span className="h-px w-12 sm:w-24 bg-tea/40" />
-              <span className="font-display text-xs sm:text-sm font-semibold tracking-[0.35em] text-tea uppercase">
+              <span className="h-px w-12 sm:w-24 bg-[#c99730]/50" />
+              <span className="font-display text-xs sm:text-sm font-semibold tracking-[0.35em] text-[#f3e2bd] uppercase">
                 {c.tagline}
               </span>
-              <span className="h-px w-12 sm:w-24 bg-tea/40" />
+              <span className="h-px w-12 sm:w-24 bg-[#c99730]/50" />
             </div>
           </div>
         </div>
 
         {/* Bottom copyright row */}
-        <div className="border-t border-white/10 pt-6 flex flex-col items-center justify-between gap-3 text-[11px] text-stone sm:flex-row">
+        <div className="border-t border-white/10 pt-6 flex flex-col items-center justify-between gap-3 text-[11px] text-white/60 sm:flex-row">
           <span>{c.footer_copyright}</span>
           <div className="flex items-center gap-4">
             <Link href="/cookie-policy" className="hover:text-white transition-colors">

@@ -41,32 +41,32 @@ export default function OrderConfirmationPage() {
         </div>
       ) : (
         <div className="mx-auto max-w-2xl">
-          <div className="flex flex-col items-start gap-4 rounded-biophilic bg-leaf-deep p-8 text-oat shadow-natural">
+          <div className="flex flex-col items-start gap-4 rounded-biophilic bg-leaf-deep p-8 text-[#EDF1EC] shadow-natural">
             <div className="flex w-full items-center justify-between">
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-sprout text-leaf-deep">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#176B52]">
                 <CheckIcon className="h-6 w-6" />
               </span>
               <BrandLogo className="h-12 w-12 ring-2 ring-white/30 shadow-soft" sizes="48px" />
             </div>
             <div>
               <h1 className="text-3xl font-medium">Thank you! Order placed</h1>
-              <p className="mt-2 text-oat/70">
+              <p className="mt-2 text-[#EDF1EC]/80">
                 Your order has been confirmed — a receipt is on its way to your email.
               </p>
             </div>
             <div className="flex flex-wrap gap-6 text-sm">
               <div>
-                <p className="text-oat/60">Order number</p>
+                <p className="text-[#EDF1EC]/70">Order number</p>
                 <p className="font-medium">{order.id}</p>
               </div>
               {order.userId && (
                 <div>
-                  <p className="text-oat/60">Account</p>
+                  <p className="text-[#EDF1EC]/70">Account</p>
                   <p className="font-medium">@{order.userId}</p>
                 </div>
               )}
               <div>
-                <p className="text-oat/60">Placed on</p>
+                <p className="text-[#EDF1EC]/70">Placed on</p>
                 <p className="font-medium">
                   {new Date(order.createdAt).toLocaleDateString("en-IN", {
                     day: "numeric",

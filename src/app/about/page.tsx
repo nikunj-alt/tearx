@@ -37,8 +37,8 @@ export default function AboutPage() {
           </p>
         </div>
 
-        <div className="rounded-biophilic bg-leaf-deep p-8 text-oat shadow-natural">
-          <h2 className="text-xl font-medium text-sprout"><CText k="about_values_title" /></h2>
+        <div className="rounded-biophilic bg-leaf-deep p-8 text-[#EDF1EC] shadow-natural">
+          <h2 className="text-xl font-medium text-[#f3e2bd]"><CText k="about_values_title" /></h2>
           <div className="mt-5 space-y-6">
             {values.map((v) => (
               <div key={v.title} className="flex gap-4">
@@ -47,7 +47,7 @@ export default function AboutPage() {
                 </span>
                 <div>
                   <h3 className="font-medium"><CText k={v.title} /></h3>
-                  <p className="mt-1 text-sm leading-relaxed text-oat/70"><CText k={v.body} /></p>
+                  <p className="mt-1 text-sm leading-relaxed text-[#EDF1EC]/80"><CText k={v.body} /></p>
                 </div>
               </div>
             ))}

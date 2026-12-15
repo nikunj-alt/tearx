@@ -290,10 +290,10 @@ export default function CheckoutSteps() {
               <span
                 className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-medium ${
                   i < step
-                    ? "bg-sprout text-leaf-deep"
+                    ? "bg-sprout text-white"
                     : i === step
-                      ? "bg-leaf-deep text-oat"
-                      : "bg-white/60 text-moss"
+                      ? "bg-leaf-deep text-white"
+                      : "bg-white/60 text-moss dark:bg-white/10"
                 }`}
               >
                 {i + 1}

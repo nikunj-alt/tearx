@@ -112,7 +112,7 @@ export default function Home() {
           {/* Right Column: Hero Visual Feature Card */}
           <div style={{ "--rise-i": 5 } as React.CSSProperties} className="rise relative mx-auto w-full max-w-sm sm:max-w-md">
             <div className="relative aspect-[4/5] overflow-hidden rounded-3xl p-3 border border-white/20 shadow-2xl backdrop-blur-md bg-white/10">
-              <div className="relative h-full w-full overflow-hidden rounded-2xl bg-soil/50">
+              <div className="relative h-full w-full overflow-hidden rounded-2xl bg-[#0b1b14]">
                 <Image
                   src={heroProduct?.image ?? "/products/leaf-pen-stand.jpg"}
                   alt={heroProduct?.name ?? "TeaRX product"}
@@ -291,7 +291,7 @@ export default function Home() {
                     </button>
                     <Link
                       href="/products/leaf-pen-stand"
-                      className="rounded-xl border border-leaf-deep/20 px-3 py-2 text-xs font-semibold text-leaf-deep hover:bg-white transition-colors"
+                      className="rounded-xl border border-leaf-deep/20 px-3 py-2 text-xs font-semibold text-leaf-deep hover:bg-white transition-colors dark:border-white/20 dark:hover:bg-white/10"
                     >
                       {c.home_details_label}
                     </Link>

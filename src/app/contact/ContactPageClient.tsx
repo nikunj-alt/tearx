@@ -184,12 +184,12 @@ export default function ContactPageClient({
               {c.contact_team_body}
             </p>
           </div>
-          <div className="rounded-biophilic bg-leaf-deep p-6 text-oat shadow-natural">
+          <div className="rounded-biophilic bg-leaf-deep p-6 text-[#EDF1EC] shadow-natural">
             <BrandLogo className="h-11 w-11 ring-2 ring-white/30 shadow-soft" sizes="44px" />
             <h3 className="mt-3 font-display text-lg font-medium">{c.contact_reach_title}</h3>
-            <ul className="mt-3 space-y-2 text-sm text-oat/80">
+            <ul className="mt-3 space-y-2 text-sm text-[#EDF1EC]/85">
               <li>
-                <a href={`mailto:${c.contact_email}`} className="hover:text-oat">{c.contact_email}</a>
+                <a href={`mailto:${c.contact_email}`} className="hover:text-white">{c.contact_email}</a>
               </li>
             </ul>
           </div>

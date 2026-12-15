@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   /* TeaRX palette (light sage/cream, deep green, gold) */
@@ -38,7 +39,7 @@ body::before {
   z-index: -1;
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(237, 241, 236, 0.86) 0%, rgba(237, 241, 236, 0.90) 45%, rgba(237, 241, 236, 0.95) 100%),
+    linear-gradient(180deg, rgba(237, 241, 236, 0.90) 0%, rgba(237, 241, 236, 0.93) 45%, rgba(237, 241, 236, 0.97) 100%),
     url('/images/mountain_sunset.jpg');
   background-size: cover, cover;
   background-position: center, center;
