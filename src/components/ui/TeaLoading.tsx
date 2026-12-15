@@ -1,5 +1,4 @@
 import Image from "next/image";
-import TeaSceneParallax from "@/components/ui/TeaSceneParallax";
 
 /**
  * TeaRX waiting, written fresh: a calm deep tea-green photo backdrop that
@@ -28,7 +27,6 @@ export default function TeaLoading({
       aria-live="polite"
       className={`relative flex flex-col items-center justify-center gap-7 overflow-hidden bg-[#0e2b21] px-6 py-16 ${className}`}
     >
-      <TeaSceneParallax />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -inset-7 bg-cover bg-center opacity-45 will-change-transform"

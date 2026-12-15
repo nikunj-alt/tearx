@@ -24,10 +24,14 @@ export default function DisableInspect() {
       }
     };
 
+    document.addEventListener("contextmenu", onContextMenu, true);
     window.addEventListener("contextmenu", onContextMenu, true);
+    document.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("keydown", onKeyDown, true);
     return () => {
+      document.removeEventListener("contextmenu", onContextMenu, true);
       window.removeEventListener("contextmenu", onContextMenu, true);
+      document.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("keydown", onKeyDown, true);
     };
   }, []);

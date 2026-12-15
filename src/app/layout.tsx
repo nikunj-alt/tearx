@@ -7,6 +7,7 @@ import { ProductCatalogProvider } from "@/components/product/ProductCatalogProvi
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import ClickSparks from "@/components/ui/ClickSparks";
 import DisableInspect from "@/components/ui/DisableInspect";
+import TeaSceneParallax from "@/components/ui/TeaSceneParallax";
 import OfflineSupport from "@/components/offline/OfflineSupport";
 
 const bricolage = Bricolage_Grotesque({
@@ -58,6 +59,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 {/* Root mount: storefront and admin share this layout. */}
                 <ClickSparks />
                 <DisableInspect />
+                <TeaSceneParallax />
                 <OfflineSupport />
               </CartProvider>
             </ProductCatalogProvider>
