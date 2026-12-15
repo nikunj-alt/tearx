@@ -20,6 +20,7 @@ import LiquidMetalButton from "@/components/ui/LiquidMetalButton";
 import InteractiveHoverButton from "@/components/ui/InteractiveHoverButton";
 import TubelightNavBar from "@/components/ui/TubelightNavBar";
 import GalleryHoverGrid from "@/components/ui/GalleryHoverGrid";
+import DepthCard from "@/components/ui/DepthCard";
 import GlareHover from "@/components/ui/GlareHover";
 import { Home as HomeIcon, ShoppingBag, Compass, BookOpen, MapPin } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
@@ -55,21 +56,12 @@ export default function Home() {
     <>
       <InTransitBand />
 
-      {/* Hero — Fullscreen Cinematic Mountain Sunset */}
+      {/* Hero — Transparent Editorial layer over fixed hovering wallpaper */}
       <section className="relative isolate overflow-hidden flex min-h-[78vh] flex-col justify-center pt-8 pb-10 sm:pt-12 sm:pb-12">
-        {/* Cinematic Mountain Sunset Background Image */}
-        <div className="absolute inset-0 z-0">
-          <Image
-            src="/images/mountain_sunset.jpg"
-            alt="Misty mountain forest at sunset"
-            fill
-            priority
-            className="object-cover object-center"
-          />
-          {/* Moody atmospheric gradients & vignettes matching BhoomiX editorial style */}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#081510] via-[#0c2018]/65 to-[#081510]/45" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#07140f]/85 via-transparent to-[#07140f]/75" />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,transparent_0%,rgba(8,21,16,0.75)_100%)]" />
+        {/* Atmospheric gradient scrim so body::before parallax wallpaper shines through */}
+        <div className="pointer-events-none absolute inset-0 z-0">
+          <div className="absolute inset-0 bg-gradient-to-t from-[#081510]/85 via-[#0c2018]/48 to-[#081510]/45 dark:from-[#081510]/70 dark:via-[#0c2018]/30 dark:to-[#081510]/30" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#07140f]/70 via-transparent to-[#07140f]/55 dark:from-[#07140f]/55 dark:to-[#07140f]/40" />
         </div>
 
         <Container className="relative z-10 grid items-center gap-8 sm:gap-12 lg:grid-cols-[1.15fr_0.85fr]">
@@ -111,38 +103,40 @@ export default function Home() {
 
           {/* Right Column: Hero Visual Feature Card */}
           <div style={{ "--rise-i": 5 } as React.CSSProperties} className="rise relative mx-auto w-full max-w-sm sm:max-w-md">
-            <div className="relative aspect-[4/5] overflow-hidden rounded-3xl p-3 border border-white/20 shadow-2xl backdrop-blur-md bg-white/10">
-              <div className="relative h-full w-full overflow-hidden rounded-2xl bg-[#0b1b14]">
-                <Image
-                  src={heroProduct?.image ?? "/products/leaf-pen-stand.jpg"}
-                  alt={heroProduct?.name ?? "TeaRX product"}
-                  fill
-                  priority
-                  className="object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/20" />
+            <DepthCard className="rounded-3xl" innerClassName="rounded-3xl" maxTilt={8} lift={10}>
+              <div className="relative aspect-[4/5] overflow-hidden rounded-3xl p-3 border border-white/20 shadow-2xl backdrop-blur-md bg-white/10">
+                <div className="relative h-full w-full overflow-hidden rounded-2xl bg-[#0b1b14]">
+                  <Image
+                    src={heroProduct?.image ?? "/products/leaf-pen-stand.jpg"}
+                    alt={heroProduct?.name ?? "TeaRX product"}
+                    fill
+                    priority
+                    className="object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/20" />
 
-                {/* Bottom Card Pill info */}
-                <div className="absolute inset-x-0 bottom-0 p-5">
-                  <div className="glass-strong rounded-2xl p-4 shadow-lg flex items-center justify-between border border-white/30">
-                    <div className="flex items-center gap-3">
-                      <BrandLogo
-                        className="h-11 w-11 ring-2 ring-leaf-deep/20 shadow-sm"
-                        sizes="44px"
-                        priority
-                      />
-                      <div>
-                        <p className="font-display text-base font-bold text-soil">{heroProduct?.name}</p>
-                        <p className="text-xs text-moss font-medium">{c.hero_product_note}</p>
+                  {/* Bottom Card Pill info */}
+                  <div className="absolute inset-x-0 bottom-0 p-5">
+                    <div className="glass-strong rounded-2xl p-4 shadow-lg flex items-center justify-between border border-white/30">
+                      <div className="flex items-center gap-3">
+                        <BrandLogo
+                          className="h-11 w-11 ring-2 ring-leaf-deep/20 shadow-sm"
+                          sizes="44px"
+                          priority
+                        />
+                        <div>
+                          <p className="font-display text-base font-bold text-soil">{heroProduct?.name}</p>
+                          <p className="text-xs text-moss font-medium">{c.hero_product_note}</p>
+                        </div>
                       </div>
+                      <span className="font-display text-lg font-bold text-leaf-deep">
+                        ₹{heroProduct?.price}
+                      </span>
                     </div>
-                    <span className="font-display text-lg font-bold text-leaf-deep">
-                      ₹{heroProduct?.price}
-                    </span>
                   </div>
                 </div>
               </div>
-            </div>
+            </DepthCard>
 
             {/* Wireframe Globe Circular Badge */}
             <div className="glass-strong absolute -top-4 -right-4 flex items-center gap-3 rounded-2xl p-3 shadow-natural border border-tea/40 z-10 backdrop-blur-xl">
@@ -255,106 +249,112 @@ export default function Home() {
           <div className="grid gap-6 md:grid-cols-3 lg:grid-cols-4">
             
             {/* Bento Card 1: Featured Spotlight Product (2 cols) */}
-            <GlareHover className="md:col-span-2 lg:col-span-2 rounded-3xl glass-strong border border-white/50 dark:border-white/15 p-6 sm:p-8 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
-              <div className="flex items-center justify-between pb-4">
-                <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800 border border-emerald-200">
-                  {c.home_spotlight_badge}
-                </span>
-                <span className="text-xs font-medium text-stone">{c.home_spotlight_meta}</span>
-              </div>
+            <DepthCard className="md:col-span-2 lg:col-span-2 h-full rounded-3xl" innerClassName="h-full rounded-3xl">
+              <GlareHover className="h-full rounded-3xl glass-strong border border-white/50 dark:border-white/15 p-6 sm:p-8 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
+                <div className="flex items-center justify-between pb-4">
+                  <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800 border border-emerald-200">
+                    {c.home_spotlight_badge}
+                  </span>
+                  <span className="text-xs font-medium text-stone">{c.home_spotlight_meta}</span>
+                </div>
 
-              <div className="relative aspect-[16/10] w-full my-4 overflow-hidden rounded-2xl bg-kraft">
-                <Image
-                  src="/products/leaf-pen-stand.jpg"
-                  alt="Leaf Pen Stand"
-                  fill
-                  className="object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              </div>
+                <div className="relative aspect-[16/10] w-full my-4 overflow-hidden rounded-2xl bg-kraft">
+                  <Image
+                    src="/products/leaf-pen-stand.jpg"
+                    alt="Leaf Pen Stand"
+                    fill
+                    className="object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                </div>
 
-              <div className="pt-2">
-                <h3 className="font-display text-2xl font-bold text-leaf-deep">{c.home_spotlight_title}</h3>
-                <p className="mt-1 text-xs sm:text-sm text-moss leading-relaxed">
-                  {c.home_spotlight_body}
-                </p>
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-leaf-deep/10 pt-4">
-                  <span className="font-display text-xl font-bold text-soil">₹{priceOf("leaf-pen-stand")}</span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => {
-                        const item = products.find((p) => p.slug === "leaf-pen-stand");
-                        if (item) addItem(item.slug);
-                      }}
-                      className="rounded-xl bg-leaf-deep px-4 py-2 text-xs font-semibold text-white hover:bg-sprout-dark transition-colors"
-                    >
-                      {c.home_quick_add}
-                    </button>
+                <div className="pt-2">
+                  <h3 className="font-display text-2xl font-bold text-leaf-deep">{c.home_spotlight_title}</h3>
+                  <p className="mt-1 text-xs sm:text-sm text-moss leading-relaxed">
+                    {c.home_spotlight_body}
+                  </p>
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-leaf-deep/10 pt-4">
+                    <span className="font-display text-xl font-bold text-soil">₹{priceOf("leaf-pen-stand")}</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => {
+                          const item = products.find((p) => p.slug === "leaf-pen-stand");
+                          if (item) addItem(item.slug);
+                        }}
+                        className="rounded-xl bg-leaf-deep px-4 py-2 text-xs font-semibold text-white hover:bg-sprout-dark transition-colors"
+                      >
+                        {c.home_quick_add}
+                      </button>
+                      <Link
+                        href="/products/leaf-pen-stand"
+                        className="rounded-xl border border-leaf-deep/20 px-3 py-2 text-xs font-semibold text-leaf-deep hover:bg-white transition-colors dark:border-white/20 dark:hover:bg-white/10"
+                      >
+                        {c.home_details_label}
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              </GlareHover>
+            </DepthCard>
+
+            {/* Bento Card 2: Leaf Coaster Set */}
+            <DepthCard className="h-full rounded-3xl" innerClassName="h-full rounded-3xl">
+              <div className="h-full rounded-3xl glass-strong border border-white/50 p-6 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
+                <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-kraft">
+                  <Image
+                    src="/products/leaf-coaster-set.jpg"
+                    alt="Leaf Coaster Set"
+                    fill
+                    className="object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                </div>
+                <div className="pt-4">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-tea">{c.home_card_2_tag}</span>
+                  <h4 className="font-display text-lg font-bold text-leaf-deep mt-0.5">{c.home_card_2_title}</h4>
+                  <p className="text-xs text-moss mt-1 line-clamp-2">
+                    {c.home_card_2_body}
+                  </p>
+                  <div className="mt-4 flex items-center justify-between pt-2 border-t border-leaf-deep/10">
+                    <span className="font-bold text-soil">₹{priceOf("leaf-coaster-set")}</span>
                     <Link
-                      href="/products/leaf-pen-stand"
-                      className="rounded-xl border border-leaf-deep/20 px-3 py-2 text-xs font-semibold text-leaf-deep hover:bg-white transition-colors dark:border-white/20 dark:hover:bg-white/10"
+                      href="/products/leaf-coaster-set"
+                      className="text-xs font-semibold text-tea hover:underline"
                     >
-                      {c.home_details_label}
+                      {c.home_view_piece}
                     </Link>
                   </div>
                 </div>
               </div>
-            </GlareHover>
-
-            {/* Bento Card 2: Leaf Coaster Set */}
-            <div className="rounded-3xl glass-strong border border-white/50 p-6 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
-              <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-kraft">
-                <Image
-                  src="/products/leaf-coaster-set.jpg"
-                  alt="Leaf Coaster Set"
-                  fill
-                  className="object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              </div>
-              <div className="pt-4">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-tea">{c.home_card_2_tag}</span>
-                <h4 className="font-display text-lg font-bold text-leaf-deep mt-0.5">{c.home_card_2_title}</h4>
-                <p className="text-xs text-moss mt-1 line-clamp-2">
-                  {c.home_card_2_body}
-                </p>
-                <div className="mt-4 flex items-center justify-between pt-2 border-t border-leaf-deep/10">
-                  <span className="font-bold text-soil">₹{priceOf("leaf-coaster-set")}</span>
-                  <Link
-                    href="/products/leaf-coaster-set"
-                    className="text-xs font-semibold text-tea hover:underline"
-                  >
-                    {c.home_view_piece}
-                  </Link>
-                </div>
-              </div>
-            </div>
+            </DepthCard>
 
             {/* Bento Card 3: Tea-Soil Seedling Pots */}
-            <div className="rounded-3xl glass-strong border border-white/50 p-6 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
-              <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-kraft">
-                <Image
-                  src="/products/tea-soil-pots.jpg"
-                  alt="Tea Soil Pots"
-                  fill
-                  className="object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-              </div>
-              <div className="pt-4">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-tea">{c.home_card_3_tag}</span>
-                <h4 className="font-display text-lg font-bold text-leaf-deep mt-0.5">{c.home_card_3_title}</h4>
-                <p className="text-xs text-moss mt-1 line-clamp-2">
-                  {c.home_card_3_body}
-                </p>
-                <div className="mt-4 flex items-center justify-between pt-2 border-t border-leaf-deep/10">
-                  <span className="font-bold text-soil">₹{priceOf("tea-soil-pots")}</span>
-                  <Link
-                    href="/products/tea-soil-pots"
-                    className="text-xs font-semibold text-tea hover:underline"
-                  >
-                    {c.home_view_piece}
-                  </Link>
+            <DepthCard className="h-full rounded-3xl" innerClassName="h-full rounded-3xl">
+              <div className="h-full rounded-3xl glass-strong border border-white/50 p-6 flex flex-col justify-between shadow-soft hover:shadow-natural transition-all group">
+                <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-kraft">
+                  <Image
+                    src="/products/tea-soil-pots.jpg"
+                    alt="Tea Soil Pots"
+                    fill
+                    className="object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                </div>
+                <div className="pt-4">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-tea">{c.home_card_3_tag}</span>
+                  <h4 className="font-display text-lg font-bold text-leaf-deep mt-0.5">{c.home_card_3_title}</h4>
+                  <p className="text-xs text-moss mt-1 line-clamp-2">
+                    {c.home_card_3_body}
+                  </p>
+                  <div className="mt-4 flex items-center justify-between pt-2 border-t border-leaf-deep/10">
+                    <span className="font-bold text-soil">₹{priceOf("tea-soil-pots")}</span>
+                    <Link
+                      href="/products/tea-soil-pots"
+                      className="text-xs font-semibold text-tea hover:underline"
+                    >
+                      {c.home_view_piece}
+                    </Link>
+                  </div>
                 </div>
               </div>
-            </div>
+            </DepthCard>
 
             <IngredientsFeature c={c} priceRange={priceRange} />
 
@@ -371,31 +371,35 @@ export default function Home() {
               </div>
 
               <div className="grid grid-cols-2 gap-4 my-3">
-                <div className="relative aspect-[4/3] lg:aspect-[3/4] rounded-2xl overflow-hidden bg-kraft group">
-                  <Image
-                    src="/products/wall-leaf-tile.jpg"
-                    alt="Wall Leaf Tile"
-                    fill
-                    className="object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent p-3 flex flex-col justify-end text-white">
-                    <p className="text-xs font-bold">{c.home_tile_1_title}</p>
-                    <p className="text-[11px] text-amber-200">₹{priceOf("wall-leaf-tile")} &bull; {c.home_tile_1_meta}</p>
-                  </div>
-                </div>
+                <DepthCard className="rounded-2xl" innerClassName="rounded-2xl" maxTilt={10} lift={8}>
+                  <Link href="/products/wall-leaf-tile" className="relative block aspect-[4/3] lg:aspect-[3/4] rounded-2xl overflow-hidden bg-kraft group">
+                    <Image
+                      src="/products/wall-leaf-tile.jpg"
+                      alt="Wall Leaf Tile"
+                      fill
+                      className="object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent p-3 flex flex-col justify-end text-white">
+                      <p className="text-xs font-bold">{c.home_tile_1_title}</p>
+                      <p className="text-[11px] text-amber-200">₹{priceOf("wall-leaf-tile")} &bull; {c.home_tile_1_meta}</p>
+                    </div>
+                  </Link>
+                </DepthCard>
 
-                <div className="relative aspect-[4/3] lg:aspect-[3/4] rounded-2xl overflow-hidden bg-kraft group">
-                  <Image
-                    src="/products/leaf-notebook.jpg"
-                    alt="Leaf Notebook"
-                    fill
-                    className="object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent p-3 flex flex-col justify-end text-white">
-                    <p className="text-xs font-bold">{c.home_tile_2_title}</p>
-                    <p className="text-[11px] text-amber-200">₹{priceOf("leaf-notebook")} &bull; {c.home_tile_2_meta}</p>
-                  </div>
-                </div>
+                <DepthCard className="rounded-2xl" innerClassName="rounded-2xl" maxTilt={10} lift={8}>
+                  <Link href="/products/leaf-notebook" className="relative block aspect-[4/3] lg:aspect-[3/4] rounded-2xl overflow-hidden bg-kraft group">
+                    <Image
+                      src="/products/leaf-notebook.jpg"
+                      alt="Leaf Notebook"
+                      fill
+                      className="object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent p-3 flex flex-col justify-end text-white">
+                      <p className="text-xs font-bold">{c.home_tile_2_title}</p>
+                      <p className="text-[11px] text-amber-200">₹{priceOf("leaf-notebook")} &bull; {c.home_tile_2_meta}</p>
+                    </div>
+                  </Link>
+                </DepthCard>
               </div>
 
               <div className="flex items-center justify-between text-xs text-moss pt-2">

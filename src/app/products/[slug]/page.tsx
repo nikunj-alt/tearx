@@ -12,6 +12,7 @@ import { formatINR } from "@/lib/utils";
 import { useProductCatalog } from "@/components/product/ProductCatalogProvider";
 import { LeafIcon } from "@/components/icons";
 import BrandLogo from "@/components/ui/BrandLogo";
+import DepthCard from "@/components/ui/DepthCard";
 import ReviewsSection from "@/components/reviews/ReviewsSection";
 import { useSiteContent } from "@/hooks/useSiteContent";
 import { categoryLabel } from "@/lib/site-content";
@@ -56,9 +57,11 @@ export default function ProductDetailPage() {
       </nav>
 
       <div className="grid gap-12 lg:grid-cols-2">
-        <div className="relative aspect-[4/5] overflow-hidden rounded-biophilic bg-kraft shadow-natural">
-          <Image src={product.image} alt={product.name} fill priority className="object-cover" />
-        </div>
+        <DepthCard className="rounded-biophilic" innerClassName="rounded-biophilic" maxTilt={7} lift={10}>
+          <div className="relative aspect-[4/5] overflow-hidden rounded-biophilic bg-kraft shadow-natural">
+            <Image src={product.image} alt={product.name} fill priority className="object-cover" />
+          </div>
+        </DepthCard>
 
         <div className="flex flex-col">
           <div className="flex flex-wrap items-center gap-2">

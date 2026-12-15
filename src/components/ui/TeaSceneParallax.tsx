@@ -2,13 +2,13 @@
 
 import { useEffect } from "react";
 
-const RANGE = 16;
+const RANGE = 22;
 const EASE = 0.08;
 
 /**
- * Drifts the calm loading backdrop gently opposite the pointer so real
- * waiting screens feel grounded rather than flat. Runs only while mounted
- * inside TeaLoading and stops its animation loop once settled.
+ * Drifts the fixed cinematic backdrop gently opposite the pointer across the
+ * whole site so the hero, translucent sections, and loading states feel grounded
+ * in depth.
  */
 export default function TeaSceneParallax() {
   useEffect(() => {
