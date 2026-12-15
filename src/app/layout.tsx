@@ -6,6 +6,7 @@ import { CartProvider } from "@/components/cart/CartProvider";
 import { ProductCatalogProvider } from "@/components/product/ProductCatalogProvider";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import ClickSparks from "@/components/ui/ClickSparks";
+import OfflineSupport from "@/components/offline/OfflineSupport";
 
 const bricolage = Bricolage_Grotesque({
   variable: "--font-bricolage",
@@ -35,6 +36,7 @@ export async function generateMetadata() {
   return {
     title: c.seo_home_title,
     description: c.seo_home_description,
+    manifest: "/manifest.webmanifest",
     icons: {
       icon: "/favicon.ico",
       apple: "/assets/aistudio/tearx_logo_4ef86950.webp",
@@ -54,6 +56,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 <StorefrontChrome>{children}</StorefrontChrome>
                 {/* Root mount: storefront and admin share this layout. */}
                 <ClickSparks />
+                <OfflineSupport />
               </CartProvider>
             </ProductCatalogProvider>
           </AuthProvider>

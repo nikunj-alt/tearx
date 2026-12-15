@@ -7,6 +7,7 @@ import type { Category, Product } from "@/lib/types";
 import type { ProductRow } from "@/lib/supabase-types";
 import { fetchProducts, mapProductRow, pruneRelatedProducts } from "@/lib/services/products";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
+import { readPublicCatalogue, savePublicCatalogue } from "@/lib/offline-catalogue";
 
 interface CatalogContextValue {
   products: Product[];
@@ -41,6 +42,7 @@ export function ProductCatalogProvider({
       if (fetched) {
         loadedFromDb.current = true;
         setProducts(fetched);
+        void savePublicCatalogue(fetched);
       }
     } catch {
       // keep whatever we have
@@ -53,11 +55,21 @@ export function ProductCatalogProvider({
     let alive = true;
     (async () => {
       try {
+        // Offline, the catalogue saved in IndexedDB is the freshest
+        // public copy on the device. Online this is never read: the
+        // network answer below always wins, so prices cannot go stale.
+        if (!navigator.onLine) {
+          const saved = await readPublicCatalogue();
+          if (alive && saved?.products.length) setProducts(saved.products);
+          return;
+        }
+        if (initialProducts.length) void savePublicCatalogue(initialProducts);
         const fetched = await fetchProducts();
         if (!alive) return;
         if (fetched) {
           loadedFromDb.current = true;
           setProducts(fetched);
+          void savePublicCatalogue(fetched);
         }
       } catch {
         // keep whatever we have
