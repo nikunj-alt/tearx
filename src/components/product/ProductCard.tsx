@@ -29,7 +29,7 @@ export default function ProductCard({ product }: { product: Product }) {
           />
         </GlareHover>
         {!product.inStock && (
-          <span className="absolute left-4 top-4 rounded-full bg-soil/85 px-3 py-1 text-xs font-medium text-oat">
+          <span className="absolute left-4 top-4 rounded-full bg-[#101D17]/85 px-3 py-1 text-xs font-medium text-[#f3e2bd]">
             {c.product_back_soon}
           </span>
         )}

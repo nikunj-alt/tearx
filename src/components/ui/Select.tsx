@@ -15,7 +15,7 @@ export default function Select({ label, options, error, className = "", id, ...r
       </label>
       <select
         id={selectId}
-        className={`h-11 rounded-xl border bg-white/60 px-3 text-sm text-leaf-deep focus:border-sprout focus:outline-2 focus:outline-sprout/40 ${
+        className={`h-11 rounded-xl border bg-white/90 px-3 text-sm text-soil focus:border-sprout focus:outline-2 focus:outline-sprout/40 dark:border-white/15 dark:bg-[#0b1c15]/90 dark:text-[#edf4ee] ${
           error ? "border-red-400" : "border-moss/25"
         } ${className}`}
         {...rest}

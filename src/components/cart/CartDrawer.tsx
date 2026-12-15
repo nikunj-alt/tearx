@@ -35,7 +35,7 @@ export default function CartDrawer() {
         aria-hidden="true"
       />
       <aside
-        className={`fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col bg-oat shadow-2xl transition-transform duration-300 ${
+        className={`fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col bg-[#f4f6f2] shadow-2xl transition-transform duration-300 dark:border-l dark:border-white/12 dark:bg-[#0c1d16] ${
           isOpen ? "translate-x-0" : "translate-x-full"
         }`}
         role="dialog"

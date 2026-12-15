@@ -411,7 +411,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
             <button
               type="button"
               onClick={() => googleSignIn()}
-              className="flex w-full items-center justify-center gap-3 rounded-2xl bg-white px-4 py-2.5 text-xs font-semibold text-soil shadow-sm border border-leaf-deep/15 hover:bg-stone-50 transition-all"
+              className="flex w-full items-center justify-center gap-3 rounded-2xl bg-white px-4 py-2.5 text-xs font-semibold text-[#101D17] shadow-sm border border-leaf-deep/15 hover:bg-stone-50 transition-all"
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24">
                 <path
@@ -435,18 +435,20 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
             </button>
 
             <div className="relative my-3.5 flex items-center justify-center">
-              <div className="w-full border-t border-leaf-deep/15" />
-              <span className="absolute bg-white px-2 text-[10px] uppercase font-bold tracking-wider text-stone">
+              <div className="w-full border-t border-leaf-deep/15 dark:border-white/15" />
+              <span className="absolute rounded-full bg-[#f7f8f5] px-2.5 text-[10px] uppercase font-bold tracking-wider text-stone dark:bg-[#0f241b] dark:text-white/75">
                 or use username
               </span>
             </div>
 
             {/* Login / Register tab toggles */}
-            <div className="flex rounded-xl bg-black/5 p-1 mb-4">
+            <div className="flex rounded-xl bg-black/5 p-1 mb-4 dark:bg-white/10">
               <button
                 onClick={() => setView("login")}
                 className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-all ${
-                  view === "login" ? "bg-white text-leaf-deep shadow-sm" : "text-stone hover:text-soil"
+                  view === "login"
+                    ? "bg-white text-[#176B52] shadow-sm dark:bg-[#176B52] dark:text-white"
+                    : "text-stone hover:text-soil dark:text-white/70 dark:hover:text-white"
                 }`}
               >
                 Sign In
@@ -454,7 +456,9 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
               <button
                 onClick={() => setView("register")}
                 className={`flex-1 rounded-lg py-1.5 text-xs font-semibold transition-all ${
-                  view === "register" ? "bg-white text-leaf-deep shadow-sm" : "text-stone hover:text-soil"
+                  view === "register"
+                    ? "bg-white text-[#176B52] shadow-sm dark:bg-[#176B52] dark:text-white"
+                    : "text-stone hover:text-soil dark:text-white/70 dark:hover:text-white"
                 }`}
               >
                 Register
@@ -473,7 +477,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
                     placeholder="e.g. demo"
                     value={userId}
                     onChange={(e) => setUserId(e.target.value)}
-                    className="w-full rounded-xl border border-leaf-deep/20 bg-white/90 px-3.5 py-2 text-sm text-soil shadow-sm focus:border-leaf-deep focus:outline-none focus:ring-1 focus:ring-leaf-deep"
+                    className="w-full rounded-xl border border-leaf-deep/20 bg-white/95 px-3.5 py-2 text-sm text-[#101D17] placeholder:text-[#4b6255] shadow-sm focus:border-leaf-deep focus:outline-none focus:ring-1 focus:ring-leaf-deep dark:border-white/15 dark:bg-[#0b1c15]/90 dark:text-[#edf4ee] dark:placeholder:text-[#9eb9ab]"
                   />
                 </div>
 
@@ -487,7 +491,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-xl border border-leaf-deep/20 bg-white/90 px-3.5 py-2 text-sm text-soil shadow-sm focus:border-leaf-deep focus:outline-none focus:ring-1 focus:ring-leaf-deep"
+                    className="w-full rounded-xl border border-leaf-deep/20 bg-white/95 px-3.5 py-2 text-sm text-[#101D17] placeholder:text-[#4b6255] shadow-sm focus:border-leaf-deep focus:outline-none focus:ring-1 focus:ring-leaf-deep dark:border-white/15 dark:bg-[#0b1c15]/90 dark:text-[#edf4ee] dark:placeholder:text-[#9eb9ab]"
                   />
                 </div>
 
@@ -514,7 +518,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
                     placeholder="Aarav Sharma"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full rounded-xl border border-leaf-deep/20 bg-white/90 px-3.5 py-2 text-sm text-soil shadow-sm focus:border-leaf-deep focus:outline-none focus:ring-1 focus:ring-leaf-deep"
+                    className="w-full rounded-xl border border-leaf-deep/20 bg-white/95 px-3.5 py-2 text-sm text-[#101D17] placeholder:text-[#4b6255] shadow-sm focus:border-leaf-deep focus:outline-none focus:ring-1 focus:ring-leaf-deep dark:border-white/15 dark:bg-[#0b1c15]/90 dark:text-[#edf4ee] dark:placeholder:text-[#9eb9ab]"
                   />
                 </div>
 
@@ -528,12 +532,12 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
                     placeholder="e.g. eco_aarav"
                     value={userId}
                     onChange={(e) => setUserId(e.target.value)}
-                    className={`w-full rounded-xl border px-3.5 py-2 text-sm text-soil shadow-sm focus:outline-none ${
+                    className={`w-full rounded-xl border px-3.5 py-2 text-sm text-[#101D17] placeholder:text-[#4b6255] shadow-sm focus:outline-none dark:text-[#edf4ee] dark:placeholder:text-[#9eb9ab] ${
                       idStatus === "taken"
-                        ? "border-red-400 bg-red-50/50"
+                        ? "border-red-400 bg-red-50/70 dark:bg-red-950/50"
                         : idStatus === "ok"
-                        ? "border-emerald-400 bg-emerald-50/50"
-                        : "border-leaf-deep/20 bg-white/90"
+                        ? "border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/50"
+                        : "border-leaf-deep/20 bg-white/95 dark:border-white/15 dark:bg-[#0b1c15]/90"
                     }`}
                   />
                   <p className={`mt-1 text-[11px] ${idStatus === "taken" ? "text-red-600 font-medium" : idStatus === "ok" ? "text-emerald-700 font-medium" : "text-stone"}`}>
@@ -556,7 +560,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
                     placeholder="aarav@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full rounded-xl border border-leaf-deep/20 bg-white/90 px-3.5 py-2 text-sm text-soil shadow-sm focus:border-leaf-deep focus:outline-none focus:ring-1 focus:ring-leaf-deep"
+                    className="w-full rounded-xl border border-leaf-deep/20 bg-white/95 px-3.5 py-2 text-sm text-[#101D17] placeholder:text-[#4b6255] shadow-sm focus:border-leaf-deep focus:outline-none focus:ring-1 focus:ring-leaf-deep dark:border-white/15 dark:bg-[#0b1c15]/90 dark:text-[#edf4ee] dark:placeholder:text-[#9eb9ab]"
                   />
                 </div>
 
@@ -570,7 +574,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
                     placeholder="At least 10 characters"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-xl border border-leaf-deep/20 bg-white/90 px-3.5 py-2 text-sm text-soil shadow-sm focus:border-leaf-deep focus:outline-none focus:ring-1 focus:ring-leaf-deep"
+                    className="w-full rounded-xl border border-leaf-deep/20 bg-white/95 px-3.5 py-2 text-sm text-[#101D17] placeholder:text-[#4b6255] shadow-sm focus:border-leaf-deep focus:outline-none focus:ring-1 focus:ring-leaf-deep dark:border-white/15 dark:bg-[#0b1c15]/90 dark:text-[#edf4ee] dark:placeholder:text-[#9eb9ab]"
                   />
                 </div>
 

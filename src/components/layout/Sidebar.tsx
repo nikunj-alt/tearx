@@ -110,7 +110,7 @@ export default function Sidebar() {
         </span>
         {!collapsed && (
           <>
-            <span className="flex-1 truncate text-left text-sm font-medium">
+            <span className="flex-1 truncate text-left text-[13px] font-medium">
               {hindi ? item.label.hi : item.label.en}
             </span>
             {badge && (
@@ -133,10 +133,10 @@ export default function Sidebar() {
 
     const rowClass = cn(
       "group/row relative flex items-center rounded-xl transition-colors duration-200",
-      collapsed ? "h-11 w-11 justify-center" : "h-11 gap-3 px-3",
+      collapsed ? "h-10 w-10 justify-center" : "h-10 gap-2.5 px-2.5",
       active
-        ? "bg-leaf-deep/10 text-leaf-deep dark:bg-white/[0.10] dark:text-[#f3e2bd]"
-        : "text-stone hover:bg-black/[0.04] hover:text-soil dark:text-white/65 dark:hover:bg-white/[0.06] dark:hover:text-white",
+        ? "bg-leaf-deep/12 text-[#176B52] dark:bg-white/[0.12] dark:text-[#f3e2bd]"
+        : "text-[#354c40] hover:bg-black/[0.05] hover:text-[#101D17] dark:text-white/75 dark:hover:bg-white/[0.07] dark:hover:text-white",
     );
 
     const flyout = collapsed && (
@@ -178,10 +178,10 @@ export default function Sidebar() {
   return (
     <aside
       className={cn(
-        "fixed left-3 top-3 bottom-3 z-40 hidden lg:flex flex-col rounded-[26px] border transition-[width] duration-300 backdrop-blur-2xl",
-        "border-black/10 bg-white/80 shadow-[0_24px_70px_rgba(30,40,60,0.16)]",
-        "dark:border-white/12 dark:bg-[#091812]/85 dark:shadow-[0_24px_70px_rgba(0,0,0,0.6)]",
-        collapsed ? "w-[76px]" : "w-[264px]",
+        "fixed left-2.5 top-2.5 bottom-2.5 z-40 hidden lg:flex flex-col rounded-[22px] border transition-[width] duration-300 backdrop-blur-2xl",
+        "border-black/10 bg-white/88 shadow-[0_20px_60px_rgba(30,40,60,0.14)]",
+        "dark:border-white/12 dark:bg-[#091812]/88 dark:shadow-[0_24px_70px_rgba(0,0,0,0.65)]",
+        collapsed ? "w-[64px]" : "w-[212px]",
       )}
     >
       {/* Collapse handle */}
@@ -189,7 +189,7 @@ export default function Sidebar() {
         type="button"
         onClick={toggleCollapsed}
         aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        className="absolute -right-3.5 top-[72px] z-50 flex h-7 w-7 items-center justify-center rounded-lg border shadow-lg transition-colors border-black/10 bg-white text-stone hover:text-soil dark:border-white/15 dark:bg-[#0f261d] dark:text-white/75 dark:hover:text-[#f3e2bd]"
+        className="absolute -right-3 top-[68px] z-50 flex h-6 w-6 items-center justify-center rounded-lg border shadow-lg transition-colors border-black/15 bg-white text-[#354c40] hover:text-[#101D17] dark:border-white/15 dark:bg-[#0f261d] dark:text-white/80 dark:hover:text-[#f3e2bd]"
       >
         {collapsed ? (
           <ChevronsRight strokeWidth={2.4} className="h-3.5 w-3.5" />
@@ -201,28 +201,28 @@ export default function Sidebar() {
       {/* Brand */}
       <Link
         href="/"
-        className={cn("flex items-center pt-5 pb-4", collapsed ? "justify-center" : "px-4 gap-2.5")}
+        className={cn("flex items-center pt-4 pb-3.5", collapsed ? "justify-center" : "px-3.5 gap-2")}
       >
-        <BrandLogo className="h-9 w-9 ring-1 ring-black/10 dark:ring-[#f3e2bd]/30" sizes="36px" priority />
+        <BrandLogo className="h-8 w-8 ring-1 ring-black/10 dark:ring-[#f3e2bd]/30" sizes="32px" priority />
         {!collapsed && (
           <div className="min-w-0">
-            <span className="block truncate font-display text-[17px] font-bold tracking-tight text-soil dark:text-white">
+            <span className="block truncate font-display text-base font-bold tracking-tight text-[#101D17] dark:text-white">
               Tea<span className="text-[#c99730]">RX</span>
             </span>
-            <span className="block text-[10px] font-mono uppercase tracking-[0.16em] text-stone dark:text-emerald-300/80">
+            <span className="block text-[9px] font-mono uppercase tracking-[0.14em] text-[#3E6B5A] dark:text-emerald-300/85">
               Circular Goods
             </span>
           </div>
         )}
       </Link>
 
-      <div className="mx-4 h-px bg-black/10 dark:bg-white/10" />
+      <div className="mx-3 h-px bg-black/10 dark:bg-white/10" />
 
       {/* Navigation */}
       <nav
         aria-label="Sidebar"
         className={cn(
-          "min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 space-y-1",
+          "min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 py-3 space-y-1",
           "[scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5",
           "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-black/15",
           "dark:[&::-webkit-scrollbar-thumb]:bg-white/20 [&::-webkit-scrollbar-track]:bg-transparent",
@@ -240,17 +240,17 @@ export default function Sidebar() {
                   transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
                   className="overflow-hidden"
                 >
-                  <div className="relative ml-[22px] mt-1 space-y-1 pl-3">
+                  <div className="relative ml-[18px] mt-1 space-y-0.5 pl-2.5">
                     <span className="absolute left-0 top-1 bottom-1 w-px bg-black/12 dark:bg-white/15" />
                     {item.children.map((child) => (
                       <Link
                         key={child.path}
                         href={child.path}
                         className={cn(
-                          "flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm transition-colors duration-200",
+                          "flex h-8 items-center gap-2 rounded-lg px-2.5 text-[13px] transition-colors duration-200",
                           isActive(child.path)
-                            ? "bg-leaf-deep/10 font-medium text-leaf-deep dark:bg-white/[0.10] dark:text-[#f3e2bd]"
-                            : "text-stone hover:bg-black/[0.04] hover:text-soil dark:text-white/60 dark:hover:bg-white/[0.05] dark:hover:text-white",
+                            ? "bg-leaf-deep/12 font-medium text-[#176B52] dark:bg-white/[0.12] dark:text-[#f3e2bd]"
+                            : "text-[#354c40] hover:bg-black/[0.04] hover:text-[#101D17] dark:text-white/65 dark:hover:bg-white/[0.06] dark:hover:text-white",
                         )}
                       >
                         <span className="flex-1 truncate">{hindi ? child.label.hi : child.label.en}</span>
@@ -266,24 +266,24 @@ export default function Sidebar() {
       </nav>
 
       {/* Settings */}
-      <div className="px-3 pb-2">
+      <div className="px-2.5 pb-1.5">
         <button
           type="button"
           onClick={openSettings}
           className={cn(
-            "group/row relative flex w-full items-center rounded-xl transition-colors duration-200 text-stone hover:bg-black/[0.04] hover:text-soil dark:text-white/65 dark:hover:bg-white/[0.06] dark:hover:text-white",
-            collapsed ? "h-11 w-11 justify-center" : "h-11 gap-3 px-3",
+            "group/row relative flex w-full items-center rounded-xl transition-colors duration-200 text-[#354c40] hover:bg-black/[0.05] hover:text-[#101D17] dark:text-white/75 dark:hover:bg-white/[0.07] dark:hover:text-white",
+            collapsed ? "h-10 w-10 justify-center" : "h-10 gap-2.5 px-2.5",
           )}
         >
           <SettingsIcon strokeWidth={1.75} className="h-[18px] w-[18px] shrink-0" />
-          {!collapsed && <span className="flex-1 text-left text-sm font-medium">{hindi ? "सेटिंग्स" : "Settings"}</span>}
+          {!collapsed && <span className="flex-1 text-left text-[13px] font-medium">{hindi ? "सेटिंग्स" : "Settings"}</span>}
         </button>
       </div>
 
-      <div className="mx-4 h-px bg-black/10 dark:bg-white/10" />
+      <div className="mx-3 h-px bg-black/10 dark:bg-white/10" />
 
       {/* User + Theme Toggle */}
-      <div className={cn("flex items-center gap-2.5 py-3.5", collapsed ? "flex-col px-3" : "px-4")}>
+      <div className={cn("flex items-center gap-2 py-3", collapsed ? "flex-col px-2.5" : "px-3")}>
         {user ? (
           <>
             <Link

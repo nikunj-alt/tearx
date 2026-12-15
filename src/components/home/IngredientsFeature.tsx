@@ -76,7 +76,7 @@ export default function IngredientsFeature({
               onClick={() => setActive(i)}
               className={`min-h-11 rounded-full px-4 text-left py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200 ${
                 i === active
-                  ? "bg-white text-leaf-deep"
+                  ? "bg-white text-[#176B52]"
                   : "border border-white/40 text-white hover:bg-white/10"
               }`}
             >

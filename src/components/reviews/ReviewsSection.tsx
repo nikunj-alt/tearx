@@ -123,7 +123,7 @@ export default function ReviewsSection({ productSlug }: { productSlug?: string }
               maxLength={1000}
               rows={3}
               placeholder={c.reviews_placeholder}
-              className="mt-3 w-full rounded-xl border border-moss/25 bg-white/70 px-4 py-3 text-sm text-leaf-deep outline-none focus:border-sprout"
+              className="mt-3 w-full rounded-xl border border-moss/25 bg-white/90 px-4 py-3 text-sm text-[#101D17] placeholder:text-[#4b6255] outline-none focus:border-sprout dark:border-white/15 dark:bg-[#0b1c15]/90 dark:text-[#edf4ee] dark:placeholder:text-[#9eb9ab]"
             />
             {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
             <div className="mt-3">

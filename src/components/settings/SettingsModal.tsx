@@ -93,16 +93,20 @@ export default function SettingsModal() {
                     onClick={() => updateSetting("theme", "light")}
                     className={`flex items-center gap-3 rounded-2xl p-3.5 border text-left transition-all ${
                       settings.theme === "light"
-                        ? "border-tea bg-white shadow-soft ring-2 ring-tea/30"
-                        : "border-leaf-deep/15 bg-white/40 hover:bg-white/70"
+                        ? "border-tea bg-white text-[#101D17] shadow-soft ring-2 ring-tea/30"
+                        : "border-leaf-deep/15 bg-white/40 hover:bg-white/70 dark:border-white/15 dark:text-white/85"
                     }`}
                   >
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700 text-lg">
                       ☀️
                     </span>
                     <div>
-                      <p className="text-sm font-semibold text-leaf-deep">Light Mode</p>
-                      <p className="text-[11px] text-stone">Natural cream & sage</p>
+                      <p className={`text-sm font-semibold ${settings.theme === "light" ? "text-[#176B52]" : "text-leaf-deep"}`}>
+                        Light Mode
+                      </p>
+                      <p className={`text-[11px] ${settings.theme === "light" ? "text-[#46594E]" : "text-stone"}`}>
+                        Natural cream &amp; sage
+                      </p>
                     </div>
                   </button>
 
@@ -110,8 +114,8 @@ export default function SettingsModal() {
                     onClick={() => updateSetting("theme", "dark")}
                     className={`flex items-center gap-3 rounded-2xl p-3.5 border text-left transition-all ${
                       settings.theme === "dark"
-                        ? "border-tea bg-soil text-white shadow-soft ring-2 ring-tea/30"
-                        : "border-leaf-deep/15 bg-white/40 hover:bg-white/70"
+                        ? "border-tea bg-[#0e2219] text-white shadow-soft ring-2 ring-tea/30"
+                        : "border-leaf-deep/15 bg-white/40 text-soil hover:bg-white/70"
                     }`}
                   >
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-800 text-amber-300 text-lg">
@@ -133,7 +137,7 @@ export default function SettingsModal() {
                 <select
                   value={settings.language}
                   onChange={(e) => updateSetting("language", e.target.value as LanguageCode)}
-                  className="w-full max-w-sm rounded-xl border border-leaf-deep/20 bg-white/80 px-3.5 py-2.5 text-sm font-medium text-soil shadow-sm focus:border-tea focus:outline-none focus:ring-1 focus:ring-tea"
+                  className="w-full max-w-sm rounded-xl border border-leaf-deep/20 bg-white/90 px-3.5 py-2.5 text-sm font-medium text-[#101D17] shadow-sm focus:border-tea focus:outline-none focus:ring-1 focus:ring-tea dark:border-white/15 dark:bg-[#0b1c15] dark:text-[#edf4ee]"
                 >
                   {LANGUAGES.map((lang) => (
                     <option key={lang.code} value={lang.code}>

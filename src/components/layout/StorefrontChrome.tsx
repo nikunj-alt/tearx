@@ -20,7 +20,7 @@ function Chrome({ children }: { children: ReactNode }) {
       <div
         className={cn(
           "flex flex-1 flex-col transition-[padding] duration-300",
-          settings.sidebarCollapsed ? "lg:pl-[92px]" : "lg:pl-[280px]",
+          settings.sidebarCollapsed ? "lg:pl-[80px]" : "lg:pl-[228px]",
         )}
       >
         <Header />

@@ -16,7 +16,7 @@ export default function Input({ label, error, className = "", id, ...rest }: Inp
       )}
       <input
         id={inputId}
-        className={`h-12 rounded-full border border-leaf-deep/15 bg-white/70 px-5 text-sm text-leaf-deep placeholder:text-moss/50 focus:border-tea focus:outline-2 focus:outline-tea/40 ${
+        className={`h-12 rounded-full border border-leaf-deep/20 bg-white/90 px-5 text-sm text-soil placeholder:text-[#4b6255] focus:border-tea focus:outline-2 focus:outline-tea/40 dark:border-white/15 dark:bg-[#0b1c15]/90 dark:text-[#edf4ee] dark:placeholder:text-[#9eb9ab] ${
           error ? "border-red-400" : "border-moss/25"
         } ${className}`}
         {...rest}

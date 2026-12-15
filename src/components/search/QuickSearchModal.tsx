@@ -91,7 +91,7 @@ export default function QuickSearchModal() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={c.search_placeholder}
-            className="w-full bg-transparent text-base sm:text-lg font-medium text-soil placeholder:text-stone/60 focus:outline-none"
+            className="w-full bg-transparent text-base sm:text-lg font-medium text-soil placeholder:text-[#4b6255] dark:placeholder:text-[#9eb9ab] focus:outline-none"
           />
           {query && (
             <button

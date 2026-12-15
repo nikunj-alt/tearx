@@ -3,7 +3,7 @@
 @theme {
   /* TeaRX palette (light sage/cream, deep green, gold) */
   --color-leaf-deep: #176B52; /* deep forest green (primary) */
-  --color-moss: #3E6B5A; /* body text green */
+  --color-moss: #2F5748; /* body text green */
   --color-sprout: #1E7A5F; /* muted forest-green accent */
   --color-sprout-dark: #165E49; /* accent hover */
   --color-tea: #C99730; /* gold/mustard accent (secondary) */
@@ -12,7 +12,7 @@
   --color-kraft-dark: #E3E7DF; /* raised surface / border */
   --color-oat: #EDF1EC; /* light sage/cream background */
   --color-soil: #101D17; /* deep green-black foreground */
-  --color-stone: #55675D; /* secondary text */
+  --color-stone: #46594E; /* secondary text */
 
   --font-display: var(--font-bricolage), system-ui, sans-serif;
   --font-sans: var(--font-inter), system-ui, sans-serif;
@@ -95,6 +95,25 @@ body {
     letter-spacing: -0.02em;
     line-height: 1.08;
   }
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    color: var(--color-soil);
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: #4b6255;
+    opacity: 1;
+  }
+  html.dark input::placeholder,
+  html.dark textarea::placeholder {
+    color: #9eb9ab;
+    opacity: 1;
+  }
+  html.dark select option {
+    background-color: #0d2018;
+    color: #edf4ee;
+  }
 }
 
 html.dark {
@@ -102,8 +121,8 @@ html.dark {
   --color-soil: #edf4ee;
   --color-kraft: #13221b;
   --color-kraft-dark: #1b2f26;
-  --color-moss: #9ab4a7;
-  --color-stone: #8fa096;
+  --color-moss: #bdd3c6;
+  --color-stone: #a8beb1;
   background: #0d1712;
   color-scheme: dark;
 }
@@ -140,10 +159,13 @@ html.dark .bg-kraft\/50,
 html.dark .bg-kraft\/80 {
   background-color: rgba(13, 30, 22, 0.52);
 }
-html.dark .bg-white\/70,
+html.dark .bg-white\/90,
 html.dark .bg-white\/80,
-html.dark .bg-white\/60 {
-  background-color: rgba(17, 36, 27, 0.62);
+html.dark .bg-white\/70,
+html.dark .bg-white\/60,
+html.dark .bg-white\/50,
+html.dark .bg-white\/40 {
+  background-color: rgba(14, 33, 25, 0.78);
 }
 html.dark .border-leaf-deep\/10,
 html.dark .border-leaf-deep\/15,
@@ -223,12 +245,15 @@ html.dark .text-gold {
   100% { background-position: -100%; }
 }
 .shiny-text {
-  background-image: linear-gradient(120deg, rgba(243, 226, 189, 0.75) 40%, rgba(255, 255, 255, 1) 50%, rgba(243, 226, 189, 0.75) 60%);
+  background-image: linear-gradient(120deg, #176B52 40%, #c99730 50%, #176B52 60%);
   background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   animation: shiny-sweep 6s linear infinite;
+}
+html.dark .shiny-text {
+  background-image: linear-gradient(120deg, rgba(243, 226, 189, 0.8) 40%, rgba(255, 255, 255, 1) 50%, rgba(243, 226, 189, 0.8) 60%);
 }
 
 html.dark .glass {
