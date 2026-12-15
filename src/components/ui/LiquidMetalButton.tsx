@@ -65,27 +65,37 @@ export function LiquidMetalButton({
       onMouseUp={() => setPressed(false)}
       className="cursor-pointer select-none"
     >
-      <LiquidMetalShader
-        className="absolute inset-0 h-full w-full"
-        baseColor="#0d2a20"
-        metalColor="#2d6e57"
-        highlightColor="#f3e2bd"
-        speed={hovered ? 1.15 : 0.65}
-        distortion={0.65}
-      />
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-[2px] rounded-full bg-gradient-to-b from-[#0b231a]/90 via-[#0e2d22]/85 to-[#081a13]/95"
+        style={{ position: "absolute", inset: 0 }}
+        className="pointer-events-none overflow-hidden rounded-full"
+      >
+        <LiquidMetalShader
+          className="h-full w-full"
+          baseColor="#0d2a20"
+          metalColor="#4c9f80"
+          highlightColor="#fff3d1"
+          speed={hovered ? 1.25 : 0.75}
+          distortion={0.7}
+        />
+      </span>
+      <span
+        aria-hidden
+        style={{ position: "absolute", inset: 2.5 }}
+        className="pointer-events-none z-10 rounded-full bg-gradient-to-b from-[#103024]/92 via-[#0c261d]/90 to-[#071812]/96 shadow-[inset_0_1px_0_rgba(243,226,189,0.22)]"
       />
       {ripples.map((r) => (
         <span
           key={r.id}
           aria-hidden
           style={{ left: r.x, top: r.y }}
-          className="pointer-events-none absolute h-8 w-8 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-[#f3e2bd]/35"
+          className="pointer-events-none absolute z-10 h-8 w-8 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-[#f3e2bd]/35"
         />
       ))}
-      <span className="relative z-10 flex h-full w-full items-center justify-center gap-2 px-5 text-[13px] font-semibold tracking-wide text-[#f3e2bd]">
+      <span
+        style={{ position: "absolute", inset: 0 }}
+        className="pointer-events-none z-20 flex items-center justify-center gap-2 px-5 text-[13px] font-semibold tracking-wide text-[#f3e2bd] drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
+      >
         {icon ?? <Sparkles className="h-3.5 w-3.5 text-[#c99730]" />}
         <span>{label}</span>
       </span>
