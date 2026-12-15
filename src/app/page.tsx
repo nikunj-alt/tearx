@@ -50,9 +50,9 @@ export default function Home() {
       <InTransitBand />
 
       {/* Hero — Fullscreen Cinematic Mountain Sunset */}
-      <section className="relative overflow-hidden flex flex-col pt-8 pb-8 sm:pt-12 sm:pb-10">
+      <section className="relative isolate overflow-hidden flex flex-col pt-8 pb-8 sm:pt-12 sm:pb-10">
         {/* Cinematic Mountain Sunset Background Image */}
-        <div className="absolute inset-0 -z-10">
+        <div className="absolute inset-0 z-0">
           <Image
             src="/images/mountain_sunset.jpg"
             alt="Misty mountain forest at sunset"
