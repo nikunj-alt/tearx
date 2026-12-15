@@ -5,6 +5,7 @@ import StorefrontChrome from "@/components/layout/StorefrontChrome";
 import { CartProvider } from "@/components/cart/CartProvider";
 import { ProductCatalogProvider } from "@/components/product/ProductCatalogProvider";
 import { AuthProvider } from "@/components/auth/AuthProvider";
+import ClickSparks from "@/components/ui/ClickSparks";
 
 const bricolage = Bricolage_Grotesque({
   variable: "--font-bricolage",
@@ -51,6 +52,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <ProductCatalogProvider initialProducts={initialProducts}>
               <CartProvider>
                 <StorefrontChrome>{children}</StorefrontChrome>
+                {/* Root mount: storefront and admin share this layout. */}
+                <ClickSparks />
               </CartProvider>
             </ProductCatalogProvider>
           </AuthProvider>

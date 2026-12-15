@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, type FormEvent } from "react";
 import { setLoggedInUser, type UserAccount } from "@/lib/services/auth";
 import BrandLogo from "@/components/ui/BrandLogo";
+import ChaiRippleLogo from "@/components/auth/ChaiRippleLogo";
 import { useSession } from "@/hooks/useSession";
 import { LiquidMetalShader } from "@/components/ui/liquid-metal-shader";
 import { useAppSettings } from "@/context/AppSettingsContext";
@@ -232,9 +233,29 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
 
       {/* Main Card */}
       <div
-        className="glass-strong relative w-full max-w-md overflow-hidden rounded-3xl border border-white/20 shadow-natural transition-all duration-300"
+        className="glass-strong relative w-full max-w-md overflow-hidden rounded-3xl border border-white/20 shadow-natural transition-all duration-300 md:flex md:max-w-3xl"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Brand panel: the emblem as a cup of chai you can stir.
+            Desktop only — on a phone the header carries a smaller one,
+            so the form keeps the whole screen. */}
+        <aside className="relative hidden w-72 shrink-0 flex-col items-center justify-center gap-5 overflow-hidden bg-[#0e2b21] px-7 py-10 md:flex">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(201,151,48,0.22),transparent_62%)]"
+          />
+          <ChaiRippleLogo className="w-52 drop-shadow-[0_18px_36px_rgba(0,0,0,0.45)]" />
+          <div className="relative text-center">
+            <p className="font-display text-lg font-semibold tracking-tight text-[#f3e2bd]">
+              Turning chai waste into worth
+            </p>
+            <p className="mt-1.5 font-mono text-[10px] uppercase tracking-[0.22em] text-white/50">
+              Stir the cup
+            </p>
+          </div>
+        </aside>
+
+        <div className="min-w-0 flex-1">
         {/* Loading Overlay */}
         {loading && (
           <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/85 p-6 backdrop-blur-md">
@@ -260,12 +281,15 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
           <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-black/20 to-transparent" />
 
           {/* Banner content */}
-          <div className="relative flex h-full items-center justify-between px-6">
+          <div className="absolute inset-0 flex items-center justify-between px-6">
             <div className="flex items-center gap-2.5">
-              <BrandLogo
-                className="h-11 w-11 ring-2 ring-white/40 shadow-lg"
-                sizes="44px"
-              />
+              <ChaiRippleLogo className="w-[4.5rem] md:hidden" />
+              <div className="hidden md:block">
+                <BrandLogo
+                  className="h-11 w-11 ring-2 ring-white/40 shadow-lg"
+                  sizes="44px"
+                />
+              </div>
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="font-display text-lg font-bold tracking-tight text-white drop-shadow">
@@ -580,6 +604,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
             )}
           </div>
         )}
+        </div>
       </div>
     </div>
   );
