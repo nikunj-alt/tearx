@@ -14,6 +14,7 @@ import { LayoutGrid, ShoppingBag, Package, Users as UsersIcon, Star, Inbox, Stor
 import { useAuth } from "@/components/auth/AuthProvider";
 import AccountModal from "@/components/auth/AccountModal";
 import BrandLogo from "@/components/ui/BrandLogo";
+import TeaLoading from "@/components/ui/TeaLoading";
 import VendorNextPack, { VendorBadges, type NextPackView } from "@/components/admin/VendorNextPack";
 import { categoryLabels } from "@/lib/data/products";
 import { CONTENT_EDITOR_GROUPS, CONTENT_FIELDS, type SiteContent } from "@/lib/site-content";
@@ -59,7 +60,7 @@ export default function AdminPage() {
   const [authOpen, setAuthOpen] = useState(false);
   const checkAdmin = useCallback(() => api("/api/admin/auth").then(({ data }) => setAuthed(Boolean(data.authed))).catch(() => setAuthed(false)), []);
   useEffect(() => { checkAdmin(); }, [checkAdmin]);
-  if (authed === null) return <Shell><p className="p-16 text-center text-[var(--a-muted)]">Loading the TeaRX control room…</p></Shell>;
+  if (authed === null) return <Shell><TeaLoading label="Loading the TeaRX control room…" className="min-h-screen" /></Shell>;
   if (!authed) return (
     <Shell><div className="mx-auto max-w-md px-4 py-20 text-center">
       <BrandLogo className="mx-auto h-20 w-20 ring-2 ring-[#D6D3D1]" sizes="80px" />
@@ -244,7 +245,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           <button className={`${ghost} mt-3`} disabled={refreshing} onClick={() => reload()}>{refreshing ? "Retrying…" : "Retry"}</button></div>}
         {warnings.length > 0 && <div role="alert" className="mb-5 rounded-xl border border-[#A16207]/40 bg-[#A16207]/10 px-4 py-3 text-sm text-[var(--a-text)]">
           <ul className="list-disc space-y-0.5 pl-5">{warnings.map((w) => <li key={w}>{w}</li>)}</ul></div>}
-        {loading ? <p className="p-10 text-[var(--a-muted)]">Loading store data…</p> : <>
+        {loading ? <TeaLoading label="Loading store data…" className="min-h-[50vh] rounded-3xl" /> : <>
           {tab === "overview" && <Overview d={d} go={setTab}
             onAddProduct={() => { setStartNewProduct(true); setTab("products"); }}
             onManageOrder={(id) => { setOrderQ(id); setOrderStatus("all"); setOpenOrder(id); setTab("orders"); }} />}

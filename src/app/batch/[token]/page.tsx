@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import TeaLoading from "@/components/ui/TeaLoading";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { BatchTraceCard } from "@/components/trace/TraceCards";
@@ -24,7 +25,7 @@ async function BatchQrPageContent({ params }: { params: Promise<{ token: string 
 
 export default function BatchQrPage({ params }: { params: Promise<{ token: string }> }) {
   return (
-    <Suspense fallback={<p className="px-4 py-20 text-center text-sm text-moss">Loading…</p>}>
+    <Suspense fallback={<TeaLoading label="Loading…" />}>
       <BatchQrPageContent params={params} />
     </Suspense>
   );

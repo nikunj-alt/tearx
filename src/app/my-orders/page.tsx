@@ -12,6 +12,7 @@ import { useProductCatalog } from "@/components/product/ProductCatalogProvider";
 import { formatINR, formatShortDate, orderEta } from "@/lib/utils";
 import type { ContactMessage, Order } from "@/lib/types";
 import BrandLogo from "@/components/ui/BrandLogo";
+import TeaLoading from "@/components/ui/TeaLoading";
 
 export default function MyOrdersPage() {
   const { user, refresh } = useAuth();
@@ -44,7 +45,7 @@ export default function MyOrdersPage() {
 
   if (loading) {
     return (
-      <Container className="py-20 text-center text-moss">Loading your orders…</Container>
+      <TeaLoading label="Loading your orders…" />
     );
   }
 

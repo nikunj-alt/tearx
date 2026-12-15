@@ -234,3 +234,30 @@ html.dark { --tea-ink: #D9A441; }
   transition: transform 250ms var(--ease-out);
 }
 .nav-underline:hover::after, .nav-underline[data-active="true"]::after { transform: scaleX(1); }
+
+/* TeaRX loader: two outlined shapes chase around four corners, each
+   stretching into a bar along an edge before gathering itself again.
+   One shared path, the cream shape half a loop behind the gold one.
+   Real loading states only; reduced motion leaves both shapes still. */
+.tea-loader { width: 72px; height: 72px; }
+.tea-loader-shape {
+  position: absolute; width: 22px; height: 22px;
+  border: 2px solid; border-radius: 8px;
+  animation: tea-chase 2.5s cubic-bezier(0.65, 0, 0.25, 1) infinite;
+}
+.tea-loader-gold { left: 0; top: 0; border-color: #c99730; }
+.tea-loader-cream { left: 50px; top: 50px; border-color: #f3e2bd; animation-delay: -1.25s; }
+@keyframes tea-chase {
+  0%     { left: 0;    top: 0;    width: 22px; height: 22px; }
+  12.5%  { left: 0;    top: 0;    width: 72px; height: 22px; }
+  25%    { left: 50px; top: 0;    width: 22px; height: 22px; }
+  37.5%  { left: 50px; top: 0;    width: 22px; height: 72px; }
+  50%    { left: 50px; top: 50px; width: 22px; height: 22px; }
+  62.5%  { left: 0;    top: 50px; width: 72px; height: 22px; }
+  75%    { left: 0;    top: 50px; width: 22px; height: 22px; }
+  87.5%  { left: 0;    top: 0;    width: 22px; height: 72px; }
+  100%   { left: 0;    top: 0;    width: 22px; height: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tea-loader-shape { animation: none; }
+}
