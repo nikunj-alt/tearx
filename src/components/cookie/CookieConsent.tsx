@@ -44,7 +44,7 @@ export default function CookieConsent() {
           transition={{ duration: 0.25, ease: "easeOut" }}
           role="dialog"
           aria-label="Cookie consent"
-          className={`fixed bottom-4 z-50 rounded-biophilic border border-moss/15 bg-white/95 shadow-natural backdrop-blur ${compact ? "left-4 right-auto w-[min(16.5rem,calc(100vw-2rem))] p-3.5" : "inset-x-4 mx-auto max-w-xl p-5"}`}
+          className={`glass-strong fixed bottom-4 z-50 ${compact ? "left-4 right-auto w-[min(16.5rem,calc(100vw-2rem))] p-3.5" : "inset-x-4 mx-auto max-w-xl p-5"}`}
         >
           <div className="flex items-start gap-3">
             {!compact && <BrandLogo className="mt-0.5 h-10 w-10 ring-1 ring-leaf-deep/15 shadow-sm" sizes="40px" />}
@@ -61,14 +61,14 @@ export default function CookieConsent() {
           <div className={`flex flex-wrap items-center justify-end gap-2 ${compact ? "mt-2.5" : "mt-4"}`}>
             <Link
               href="/cookie-policy"
-              className="rounded-full px-4 py-2 text-sm font-medium text-moss transition-colors hover:bg-white/60"
+              className="rounded-full px-4 py-2 text-sm font-medium text-moss transition-colors hover:bg-white/60 dark:hover:bg-white/10"
             >
               {c.cookie_banner_policy}
             </Link>
             <button
               type="button"
               onClick={() => setConsent("declined")}
-              className="rounded-full border border-moss/30 px-4 py-2 text-sm font-medium text-moss transition-colors hover:border-moss"
+              className="rounded-full border border-moss/30 px-4 py-2 text-sm font-medium text-moss transition-colors hover:border-moss dark:border-white/25 dark:hover:border-white/50"
             >
               {c.cookie_banner_decline}
             </button>
