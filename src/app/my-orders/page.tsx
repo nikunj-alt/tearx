@@ -117,7 +117,7 @@ export default function MyOrdersPage() {
             {orders.map((order) => (
               <div key={order.id} className="rounded-biophilic shadow-soft ring-1 ring-leaf-deep/8 bg-white/70 p-5 sm:p-6">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <span className="font-medium text-leaf-deep">{order.id}</span>
+                  <span className="selectable font-medium text-leaf-deep">{order.id}</span>
                   <OrderStatusBadge status={order.status} />
                   <span className="text-xs text-moss">Placed {formatShortDate(order.createdAt)}</span>
                   {order.deliveryDate && order.status !== "cancelled" && (

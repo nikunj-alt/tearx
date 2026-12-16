@@ -57,7 +57,7 @@ export default function OrderConfirmationPage() {
             <div className="flex flex-wrap gap-6 text-sm">
               <div>
                 <p className="text-[#EDF1EC]/70">Order number</p>
-                <p className="font-medium">{order.id}</p>
+                <p className="selectable font-medium">{order.id}</p>
               </div>
               {order.userId && (
                 <div>

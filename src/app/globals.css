@@ -595,3 +595,11 @@ main .glass, main .glass-strong {
 }
 html.dark main .glass { background: oklch(22% 0.035 165 / calc(0.55 + var(--glass-tint) * 0.4)); }
 html.dark main .glass-strong { background: oklch(20% 0.035 165 / calc(0.68 + var(--glass-tint) * 0.3)); }
+
+/* No text selection/copy on site chrome & content. Inputs, textareas,
+   contenteditable and explicitly copyable values stay selectable.
+   Note: this does not stop view-source, devtools or screenshots. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, [contenteditable="true"], .selectable, code, pre, a[href^="mailto:"], a[href^="tel:"] {
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
