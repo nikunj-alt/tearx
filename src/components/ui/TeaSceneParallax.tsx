@@ -15,18 +15,19 @@ export default function TeaSceneParallax() {
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     if (!window.matchMedia?.("(pointer: fine)").matches) return;
 
-    const root = document.documentElement;
+    const root = document.body;
     let targetX = 0;
     let targetY = 0;
     let currentX = 0;
     let currentY = 0;
-    let frame = 0;
+    let frame = 0; let lastX = 999; let lastY = 999;
 
     const loop = () => {
       currentX += (targetX - currentX) * EASE;
       currentY += (targetY - currentY) * EASE;
-      root.style.setProperty("--tea-scene-x", `${currentX.toFixed(2)}px`);
-      root.style.setProperty("--tea-scene-y", `${currentY.toFixed(2)}px`);
+      const qx = Math.round(currentX * 2) / 2, qy = Math.round(currentY * 2) / 2;
+      if (qx !== lastX) { lastX = qx; root.style.setProperty("--tea-scene-x", `${qx}px`); }
+      if (qy !== lastY) { lastY = qy; root.style.setProperty("--tea-scene-y", `${qy}px`); }
 
       if (Math.abs(targetX - currentX) > 0.05 || Math.abs(targetY - currentY) > 0.05) {
         frame = requestAnimationFrame(loop);

@@ -32,8 +32,10 @@ export default function ChaiJourney() {
     if (!el || !canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) { setStill(true); return; }
-    let raf = 0, progress = 0;
-    const leaves = Array.from({ length: 42 }, (_, i) => ({
+    let raf = 0, progress = 0, visible = true, lastActive = -1;
+    const resize = () => { canvas.width = canvas.offsetWidth; canvas.height = canvas.offsetHeight; };
+    resize(); window.addEventListener("resize", resize);
+    const leaves = Array.from({ length: 28 }, (_, i) => ({
       x: (i * 37 % 100) / 100, y: (i * 53 % 100) / 100,
       s: 3 + (i % 5), r: i * 0.7, v: 0.15 + (i % 4) * 0.08,
     }));
@@ -41,10 +43,11 @@ export default function ChaiJourney() {
       const r = el.getBoundingClientRect();
       const total = r.height - window.innerHeight;
       progress = total > 0 ? Math.min(1, Math.max(0, -r.top / total)) : 0;
-      setActive(Math.min(4, Math.floor(progress * 5)));
+      const next = Math.min(4, Math.floor(progress * 5));
+      if (next !== lastActive) { lastActive = next; setActive(next); }
     };
     const draw = (t: number) => {
-      const w = canvas.width = canvas.offsetWidth, h = canvas.height = canvas.offsetHeight;
+      const w = canvas.width, h = canvas.height;
       ctx.clearRect(0, 0, w, h);
       for (const l of leaves) {
         const y = ((l.y + progress * l.v + t / 90000 * l.v) % 1) * h;
@@ -53,12 +56,14 @@ export default function ChaiJourney() {
         ctx.fillStyle = progress > 0.75 ? "rgba(220,173,85,0.75)" : "rgba(110,231,183,0.55)";
         ctx.beginPath(); ctx.ellipse(0, 0, l.s, l.s * 0.45, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       }
-      raf = requestAnimationFrame(draw);
+      if (visible && !document.hidden) raf = requestAnimationFrame(draw); else raf = 0;
     };
+    const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible && !raf) raf = requestAnimationFrame(draw); });
+    io.observe(el);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     raf = requestAnimationFrame(draw);
-    return () => { window.removeEventListener("scroll", onScroll); cancelAnimationFrame(raf); };
+    return () => { window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", resize); io.disconnect(); cancelAnimationFrame(raf); };
   }, []);
 
   const chapter = CHAPTERS[active];

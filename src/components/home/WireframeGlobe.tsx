@@ -35,8 +35,8 @@ export default function WireframeGlobe({ className = "" }: { className?: string 
     // Latitude parallels.
     for (let i = -6; i <= 6; i++) {
       const lat = (i * 15 * Math.PI) / 180;
-      for (let j = 0; j < 60; j++) {
-        const lon = (j / 60) * 2 * Math.PI;
+      for (let j = 0; j < 44; j++) {
+        const lon = (j / 44) * 2 * Math.PI;
         points.push({
           p: {
             x: Math.cos(lat) * Math.cos(lon),
@@ -74,7 +74,7 @@ export default function WireframeGlobe({ className = "" }: { className?: string 
     let dpr = 1;
 
     function resize() {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const rect = canvas.getBoundingClientRect();
       width = Math.max(1, Math.round(rect.width * dpr));
       height = Math.max(1, Math.round(rect.height * dpr));

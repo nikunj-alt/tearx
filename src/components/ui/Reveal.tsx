@@ -76,11 +76,11 @@ export function RevealWords({
               <motion.span
                 key={`${li}-${i}`}
                 className="inline-block"
-                initial={{ opacity: 0, y: "0.45em", filter: "blur(8px)" }}
+                initial={{ opacity: 0, y: "0.45em" }}
                 {...(immediate
-                  ? { animate: { opacity: 1, y: 0, filter: "blur(0px)" } }
+                  ? { animate: { opacity: 1, y: 0 } }
                   : {
-                      whileInView: { opacity: 1, y: 0, filter: "blur(0px)" },
+                      whileInView: { opacity: 1, y: 0 },
                       viewport: { once: true },
                     })}
                 transition={{
