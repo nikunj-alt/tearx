@@ -4,6 +4,7 @@ import { hashPassword } from "@/lib/auth/passwords";
 import { setAccountCookie } from "@/lib/auth/account";
 import { clientIp, checkRateLimit, recordRateLimitHit } from "@/lib/server/rate-limit";
 import { isValidEmail, isValidPassword, MIN_PASSWORD_LENGTH } from "@/lib/validation";
+import { verifyTurnstileToken } from "@/lib/server/turnstile";
 
 const USER_ID_RE = /^[a-z0-9_.-]{3,24}$/;
 
@@ -29,11 +30,17 @@ export async function POST(req: NextRequest) {
       city?: string;
       state?: string;
       pincode?: string;
+      turnstileToken?: unknown;
     };
 
     const userId = (body.userId ?? "").trim().toLowerCase();
     const password = body.password ?? "";
     const email = (body.email ?? "").trim().toLowerCase();
+
+    const verification = await verifyTurnstileToken({ secret: process.env.TURNSTILE_SECRET_KEY, token: body.turnstileToken, remoteIp: ip });
+    if (!verification.ok) {
+      return NextResponse.json({ ok: false, error: "Please complete the verification, then try again." }, { status: verification.reason === "unavailable" ? 503 : 400 });
+    }
 
     // `g_` ids are reserved for Google identities keyed by auth id.
     if (!USER_ID_RE.test(userId) || userId.startsWith("g_")) {

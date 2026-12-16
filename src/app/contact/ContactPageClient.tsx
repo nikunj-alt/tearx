@@ -9,7 +9,7 @@ import AccountModal from "@/components/auth/AccountModal";
 import { useSiteContent } from "@/hooks/useSiteContent";
 import { useAuth } from "@/components/auth/AuthProvider";
 import BrandLogo from "@/components/ui/BrandLogo";
-import TurnstileWidget, { type TurnstileHandle } from "./TurnstileWidget";
+import TurnstileWidget, { type TurnstileHandle } from "@/components/security/TurnstileWidget";
 
 export default function ContactPageClient({
   turnstileSiteKey,

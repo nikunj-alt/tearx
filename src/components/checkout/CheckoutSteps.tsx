@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import TurnstileWidget, { type TurnstileHandle } from "@/components/security/TurnstileWidget";
+import { useTurnstileSiteKey } from "@/components/security/TurnstileProvider";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/components/cart/CartProvider";
 import { useProductCatalog } from "@/components/product/ProductCatalogProvider";
@@ -42,6 +44,9 @@ export default function CheckoutSteps() {
   const [step, setStep] = useState(0);
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState("");
+  const turnstileSiteKey = useTurnstileSiteKey();
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
 
   const [customer, setCustomer] = useState<CustomerDetails>(initialCustomer);
   const [customerErrors, setCustomerErrors] = useState<Partial<Record<keyof CustomerDetails, string>>>({});
@@ -194,6 +199,7 @@ export default function CheckoutSteps() {
       setIsAuthModalOpen(true);
       return;
     }
+    if (turnstileSiteKey && !turnstileToken) { setError("Please complete the verification, then try again."); turnstileRef.current?.reset(); return; }
     setPlacing(true);
     setError("");
     try {
@@ -203,11 +209,12 @@ export default function CheckoutSteps() {
         merchandiseSubtotal: totals.merchandiseSubtotal,
         shippingFee: totals.shippingFee,
       });
-      const order = await placeOrder(orderDraft);
+      const order = await placeOrder(orderDraft, turnstileSiteKey ? turnstileToken : null);
       window.sessionStorage.setItem("tearx-last-order", JSON.stringify(order));
       clear();
       router.push("/order-confirmation");
     } catch (e) {
+      turnstileRef.current?.reset();
       setError(e instanceof Error ? e.message : "Something went wrong placing your order.");
       setPlacing(false);
     }
@@ -345,6 +352,7 @@ export default function CheckoutSteps() {
         )}
         {step === 2 && paymentMethod !== null && <StepReview items={items} subtotal={totals.merchandiseSubtotal} shippingFee={totals.shippingFee} customer={customer} paymentMethod={paymentMethod} />}
 
+        {step === 2 && turnstileSiteKey && (<div className="mt-5"><TurnstileWidget ref={turnstileRef} siteKey={turnstileSiteKey} action="checkout" onTokenChange={setTurnstileToken} /></div>)}
         {error && (
           <p className="mt-5 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-600">{error}</p>
         )}

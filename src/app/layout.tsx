@@ -10,6 +10,7 @@ import DisableInspect from "@/components/ui/DisableInspect";
 import TeaSceneParallax from "@/components/ui/TeaSceneParallax";
 import DeviceAdapter from "@/components/layout/DeviceAdapter";
 import OfflineSupport from "@/components/offline/OfflineSupport";
+import { TurnstileProvider } from "@/components/security/TurnstileProvider";
 
 const bricolage = Bricolage_Grotesque({
   variable: "--font-bricolage",
@@ -52,6 +53,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="en" className={`${bricolage.variable} ${inter.variable} ${cormorant.variable} dark h-full antialiased`}>
       <body className="flex min-h-full flex-col">
+        <TurnstileProvider siteKey={process.env.TURNSTILE_SITE_KEY?.trim() || null}>
         <AppSettingsProvider>
           <AuthProvider>
             <ProductCatalogProvider initialProducts={initialProducts}>
@@ -68,6 +70,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             </ProductCatalogProvider>
           </AuthProvider>
         </AppSettingsProvider>
+        </TurnstileProvider>
       </body>
     </html>
   );

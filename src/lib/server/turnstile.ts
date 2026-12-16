@@ -1,5 +1,5 @@
 /**
- * Cloudflare Turnstile server verification for the contact form only.
+ * Cloudflare Turnstile server verification for protected forms (contact, auth, checkout, reviews).
  *
  * Pure on purpose (no env reads, no `server-only` import): the route reads
  * TURNSTILE_SECRET_KEY and passes it in, so this logic is unit-testable

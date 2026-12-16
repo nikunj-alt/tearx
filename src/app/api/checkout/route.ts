@@ -14,6 +14,8 @@ import {
 import type { CustomerDetails, PaymentMethod } from "@/lib/types";
 import { sendOrderConfirmationEmail } from "@/lib/server/email";
 import { getSiteContent } from "@/lib/server/site-content";
+import { verifyTurnstileToken } from "@/lib/server/turnstile";
+import { clientIp } from "@/lib/server/rate-limit";
 import {
   availablePaymentMethods,
   effectiveInStock,
@@ -75,6 +77,7 @@ export async function POST(req: NextRequest) {
       customer?: Partial<CustomerDetails>;
       paymentMethod?: unknown;
       idempotencyKey?: unknown;
+      turnstileToken?: unknown;
     };
 
     const items = mergeCartItems(body.items);
@@ -153,6 +156,11 @@ export async function POST(req: NextRequest) {
           lookupError.message,
         );
       }
+    }
+
+    const verification = await verifyTurnstileToken({ secret: process.env.TURNSTILE_SECRET_KEY, token: body.turnstileToken, remoteIp: clientIp(req) });
+    if (!verification.ok) {
+      return NextResponse.json({ ok: false, error: "Please complete the verification, then try again." }, { status: verification.reason === "unavailable" ? 503 : 400 });
     }
 
     // Store rules, enforced server-side (defaults: both methods on, free

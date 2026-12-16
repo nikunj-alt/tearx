@@ -3,6 +3,7 @@ import { getSupabaseServer, isSupabaseServerConfigured } from "@/lib/services/su
 import { verifyPassword, isHashed, hashPassword } from "@/lib/auth/passwords";
 import { setAccountCookie } from "@/lib/auth/account";
 import { clientIp, checkRateLimit, recordRateLimitHit, resetRateLimit } from "@/lib/server/rate-limit";
+import { verifyTurnstileToken } from "@/lib/server/turnstile";
 
 const KIND = "login";
 // Verified against when the user does not exist, so response timing does
@@ -17,9 +18,15 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => ({}))) as {
       userId?: string;
       password?: string;
+      turnstileToken?: unknown;
     };
     const userId = (body.userId ?? "").trim().toLowerCase();
     const password = body.password ?? "";
+
+    const verification = await verifyTurnstileToken({ secret: process.env.TURNSTILE_SECRET_KEY, token: body.turnstileToken, remoteIp: ip });
+    if (!verification.ok) {
+      return NextResponse.json({ ok: false, error: "Please complete the verification, then try again." }, { status: verification.reason === "unavailable" ? 503 : 400 });
+    }
 
     if (!userId || !password) {
       return NextResponse.json(

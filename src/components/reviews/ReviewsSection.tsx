@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import TurnstileWidget, { type TurnstileHandle } from "@/components/security/TurnstileWidget";
+import { useTurnstileSiteKey } from "@/components/security/TurnstileProvider";
 import { useAuth } from "@/components/auth/AuthProvider";
 import Button from "@/components/ui/Button";
 import { useSiteContent } from "@/hooks/useSiteContent";
@@ -32,6 +34,9 @@ export default function ReviewsSection({ productSlug }: { productSlug?: string }
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const turnstileSiteKey = useTurnstileSiteKey();
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
 
   const load = useCallback(async () => {
     try {
@@ -53,19 +58,22 @@ export default function ReviewsSection({ productSlug }: { productSlug?: string }
   }, [load]);
 
   const submit = async () => {
+    if (turnstileSiteKey && !turnstileToken) { setError("Please complete the verification, then try again."); turnstileRef.current?.reset(); return; }
     setSubmitting(true);
     setError("");
     try {
       const res = await fetch("/api/reviews", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rating, body: text, productSlug: productSlug ?? null }),
+        body: JSON.stringify({ rating, body: text, productSlug: productSlug ?? null, ...(turnstileSiteKey ? { turnstileToken } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as { review?: Review; error?: string };
       if (!res.ok || !data.review) throw new Error(data.error || "Could not save your review.");
       setReviews((prev) => [data.review as Review, ...prev]);
       setText("");
+      turnstileRef.current?.reset();
     } catch (e) {
+      turnstileRef.current?.reset();
       setError(e instanceof Error ? e.message : "Could not save your review.");
     } finally {
       setSubmitting(false);
@@ -125,6 +133,7 @@ export default function ReviewsSection({ productSlug }: { productSlug?: string }
               placeholder={c.reviews_placeholder}
               className="mt-3 w-full rounded-xl border border-moss/25 bg-white/90 px-4 py-3 text-sm text-[#101D17] placeholder:text-[#4b6255] outline-none focus:border-sprout dark:border-white/15 dark:bg-[#0b1c15]/90 dark:text-[#edf4ee] dark:placeholder:text-[#9eb9ab]"
             />
+            {turnstileSiteKey && (<div className="mt-3"><TurnstileWidget ref={turnstileRef} siteKey={turnstileSiteKey} action="review" onTokenChange={setTurnstileToken} /></div>)}
             {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
             <div className="mt-3">
               <Button onClick={submit} disabled={submitting || text.trim().length < 3}>

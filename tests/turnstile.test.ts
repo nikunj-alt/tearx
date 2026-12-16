@@ -130,25 +130,41 @@ test("turnstile outage fails closed: non-200, bad body, throw, timeout", async (
   );
 });
 
-test("turnstile is contact-form only, secret server-only, no hostname", () => {
+test("turnstile covers contact/auth/checkout/reviews, secret server-only, no hostname", () => {
   const srcRoot = new URL("../src/", import.meta.url);
   const files = (readdirSync(srcRoot, { recursive: true }) as string[])
     .filter((f) => /\.(ts|tsx)$/.test(f))
     .filter((f) => /turnstile/i.test(readFileSync(new URL(f, srcRoot), "utf8")))
     .sort();
   assert.deepEqual(files, [
+    "app/api/auth/login/route.ts",
+    "app/api/auth/register/route.ts",
+    "app/api/checkout/route.ts",
     "app/api/contact/route.ts",
+    "app/api/reviews/route.ts",
     "app/contact/ContactPageClient.tsx",
     "app/contact/TurnstileWidget.tsx",
     "app/contact/page.tsx",
+    "app/layout.tsx",
+    "components/auth/AccountModal.tsx",
+    "components/checkout/CheckoutSteps.tsx",
+    "components/reviews/ReviewsSection.tsx",
+    "components/security/TurnstileProvider.tsx",
+    "components/security/TurnstileWidget.tsx",
     "lib/server/turnstile.ts",
+    "lib/services/checkout.ts",
   ]);
+  for (const routePath of ["../src/app/api/auth/login/route.ts","../src/app/api/auth/register/route.ts","../src/app/api/checkout/route.ts","../src/app/api/reviews/route.ts"]) {
+    const src = readFileSync(new URL(routePath, import.meta.url), "utf8");
+    assert.ok(src.includes("verifyTurnstileToken({ secret: process.env.TURNSTILE_SECRET_KEY"), routePath);
+    assert.ok(src.includes('verification.reason === "unavailable"'), routePath);
+  }
 
   const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
   const route = read("../src/app/api/contact/route.ts");
   const page = read("../src/app/contact/page.tsx");
   const client = read("../src/app/contact/ContactPageClient.tsx");
-  const widget = read("../src/app/contact/TurnstileWidget.tsx");
+  const widget = read("../src/components/security/TurnstileWidget.tsx");
   const lib = read("../src/lib/server/turnstile.ts");
 
   // Secret is read in the route alone; site key in the server page alone.

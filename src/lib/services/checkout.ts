@@ -41,7 +41,7 @@ function idempotencyKeyFor(order: Omit<Order, "id" | "createdAt">): string {
   return pendingAttempt.key;
 }
 
-export async function placeOrder(order: Omit<Order, "id" | "createdAt">): Promise<Order> {
+export async function placeOrder(order: Omit<Order, "id" | "createdAt">, turnstileToken?: string | null): Promise<Order> {
   // SIMULATED payment — no real charge. The order is recorded by the server.
   await new Promise((resolve) => setTimeout(resolve, 600));
 
@@ -54,6 +54,7 @@ export async function placeOrder(order: Omit<Order, "id" | "createdAt">): Promis
       customer: order.customer,
       paymentMethod: order.paymentMethod ?? "cod",
       idempotencyKey: idempotencyKeyFor(order),
+      ...(turnstileToken ? { turnstileToken } : {}),
     }),
   });
   const data = (await res.json().catch(() => ({}))) as { order?: Order; error?: string };

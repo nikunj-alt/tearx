@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, type FormEvent } from "react";
+import React, { useState, useEffect, useCallback, useRef, type FormEvent } from "react";
+import TurnstileWidget, { type TurnstileHandle } from "@/components/security/TurnstileWidget";
+import { useTurnstileSiteKey } from "@/components/security/TurnstileProvider";
 import { setLoggedInUser, type UserAccount } from "@/lib/services/auth";
 import BrandLogo from "@/components/ui/BrandLogo";
 import UserAvatar from "@/components/ui/UserAvatar";
@@ -38,6 +40,10 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
   const [loadingStep, setLoadingStep] = useState("");
   const [idStatus, setIdStatus] = useState<"idle" | "checking" | "taken" | "ok">("idle");
   const { signIn: googleSignIn } = useSession();
+  const turnstileSiteKey = useTurnstileSiteKey();
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const turnstileRef = useRef<TurnstileHandle>(null);
+  const resetTurnstile = () => turnstileRef.current?.reset();
 
   const isHindi = settings.language === "hi";
 
@@ -112,6 +118,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
+    if (turnstileSiteKey && !turnstileToken) { showToast("Please complete the verification, then try again."); resetTurnstile(); return; }
     setLoading(true);
     setLoadingStep("Authenticating your credentials...");
     setToastMessage(null);
@@ -120,7 +127,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, password }),
+        body: JSON.stringify({ userId, password, ...(turnstileSiteKey ? { turnstileToken } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; user?: UserAccount; error?: string };
 
@@ -135,6 +142,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
         }, 800);
       } else {
         setLoading(false);
+        resetTurnstile();
         showToast(data.error || "Invalid user ID or password.", "error");
       }
     } catch {
@@ -167,6 +175,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
       return;
     }
 
+    if (turnstileSiteKey && !turnstileToken) { setLoading(false); showToast("Please complete the verification, then try again."); resetTurnstile(); return; }
     try {
       const preTaken = await fetch(`/api/auth/check-userid?userId=${encodeURIComponent(cleanId)}`)
         .then((r) => r.json())
@@ -196,7 +205,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newAccount),
+        body: JSON.stringify({ ...newAccount, ...(turnstileSiteKey ? { turnstileToken } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
 
@@ -211,6 +220,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
         }, 900);
       } else {
         setLoading(false);
+        resetTurnstile();
         showToast(data.error || "Registration failed. Try a different username.", "error");
       }
     } catch {
@@ -506,6 +516,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
                   <span className="text-stone">TeaRX</span>
                 </div>
 
+                {turnstileSiteKey && view === "login" && (<TurnstileWidget ref={turnstileRef} siteKey={turnstileSiteKey} action="login" onTokenChange={setTurnstileToken} />)}
                 <button
                   type="submit"
                   disabled={loading}
@@ -617,6 +628,7 @@ export default function AccountModal({ isOpen, onClose, onSuccess }: AccountModa
                   </p>
                 </div>
 
+                {turnstileSiteKey && view === "register" && (<TurnstileWidget ref={turnstileRef} siteKey={turnstileSiteKey} action="register" onTokenChange={setTurnstileToken} />)}
                 <button
                   type="submit"
                   disabled={loading || idStatus === "taken"}

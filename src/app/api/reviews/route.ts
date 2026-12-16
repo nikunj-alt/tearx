@@ -3,6 +3,8 @@ import { getSupabaseServer, isSupabaseServerConfigured } from "@/lib/services/su
 import { getAccountSession } from "@/lib/auth/account";
 import { getSessionUser } from "@/lib/auth/session";
 import { ensureUserRow, resolveRequestUserId } from "@/lib/server/users";
+import { verifyTurnstileToken } from "@/lib/server/turnstile";
+import { clientIp } from "@/lib/server/rate-limit";
 
 interface ReviewRow {
   id: string;
@@ -70,7 +72,12 @@ export async function POST(req: NextRequest) {
       rating?: unknown;
       body?: unknown;
       productSlug?: unknown;
+      turnstileToken?: unknown;
     };
+    const verification = await verifyTurnstileToken({ secret: process.env.TURNSTILE_SECRET_KEY, token: body.turnstileToken, remoteIp: clientIp(req) });
+    if (!verification.ok) {
+      return NextResponse.json({ ok: false, error: "Please complete the verification, then try again." }, { status: verification.reason === "unavailable" ? 503 : 400 });
+    }
     const rating = Number(body.rating);
     const text = typeof body.body === "string" ? body.body.trim() : "";
     const productSlug =
