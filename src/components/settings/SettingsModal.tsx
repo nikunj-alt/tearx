@@ -129,6 +129,23 @@ export default function SettingsModal() {
                 </div>
               </div>
 
+              {/* Liquid glass transparency: ultraclear <-> tinted */}
+              <div>
+                <label htmlFor="glass-tint" className="text-xs font-semibold uppercase tracking-wider text-tea block mb-2">
+                  Liquid glass
+                </label>
+                <div className="flex max-w-sm items-center gap-3 text-[11px] font-medium text-moss">
+                  <span>Ultraclear</span>
+                  <input id="glass-tint" type="range" min={0} max={100} step={1}
+                    value={settings.glassTint ?? 50}
+                    onChange={(e) => updateSetting("glassTint", Number(e.target.value))}
+                    aria-label="Liquid glass transparency, ultraclear to tinted"
+                    className="w-full accent-[#c99730]" />
+                  <span>Tinted</span>
+                </div>
+                <div className="glass-strong mt-3 max-w-sm rounded-2xl p-3 text-xs text-soil dark:text-white">Preview glass panel</div>
+              </div>
+
               {/* Language Selector */}
               <div>
                 <label className="text-xs font-semibold uppercase tracking-wider text-tea block mb-2">

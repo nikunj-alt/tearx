@@ -542,3 +542,37 @@ html:not(.dark) .segmented button[aria-pressed="true"] { background: var(--color
 @media (prefers-reduced-motion: reduce) { .journey-chapter { transition: none; } }
 html.dark h1, html.dark h2 { text-shadow: 0 2px 24px oklch(8% 0.03 165 / 0.65), 0 1px 3px oklch(8% 0.03 165 / 0.8); }
 html.dark .text-leaf-deep { color: #8ff0c4; }
+/* iOS-style liquid glass (web equivalent; AndroidLiquidGlass is
+   Compose/Android and cannot run in Next.js): refraction via SVG
+   displacement where backdrop-filter url() is supported, specular
+   edge + inner shadow, spring press. Falls back to blur glass. */
+@supports (backdrop-filter: url("#tea-liquid-refraction")) {
+  @media (hover: hover) and (pointer: fine) {
+    html.dark .glass-strong {
+      -webkit-backdrop-filter: blur(10px) saturate(1.5);
+      backdrop-filter: url("#tea-liquid-refraction") blur(10px) saturate(1.5);
+    }
+  }
+}
+.glass, .glass-strong {
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.22), inset 0 -1px 0 oklch(100% 0 0 / 0.06),
+    inset 1px 0 0 oklch(100% 0 0 / 0.08), inset -1px 0 0 oklch(100% 0 0 / 0.08), var(--shadow-card);
+}
+button, a { -webkit-tap-highlight-color: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .segmented button:active, .glass-strong:active { transform: scale(0.985); }
+}
+/* iOS 27 retune: tint slider drives glass opacity, darker edge,
+   brighter specular, uniform band under floating header. */
+:root { --glass-tint: 0.5; }
+html.dark .glass { background: oklch(22% 0.035 165 / calc(0.34 + var(--glass-tint) * 0.52)); }
+html.dark .glass-strong { background: oklch(20% 0.035 165 / calc(0.48 + var(--glass-tint) * 0.48)); }
+.glass, .glass-strong { border-color: oklch(10% 0.03 165 / 0.45); }
+html.dark .glass, html.dark .glass-strong { border-color: oklch(5% 0.02 165 / 0.65); }
+header.sticky { box-shadow: 0 18px 32px -18px oklch(8% 0.03 165 / 0.55); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass, .glass-strong, .segmented { background: oklch(95.5% 0.012 85 / 0.98) !important;
+    -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html.dark .glass, html.dark .glass-strong, html.dark .segmented {
+    background: oklch(18% 0.03 165 / 0.98) !important; }
+}

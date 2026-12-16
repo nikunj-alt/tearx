@@ -56,7 +56,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           <AuthProvider>
             <ProductCatalogProvider initialProducts={initialProducts}>
               <CartProvider>
-                <StorefrontChrome>{children}</StorefrontChrome>
+                <svg aria-hidden width="0" height="0" style={{position:"absolute"}}><defs><filter id="tea-liquid-refraction"><feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="7" result="noise"/><feDisplacementMap in="SourceGraphic" in2="noise" scale="14" xChannelSelector="R" yChannelSelector="G"/></filter></defs></svg>
+        <StorefrontChrome>{children}</StorefrontChrome>
                 {/* Root mount: storefront and admin share this layout. */}
                 <ClickSparks />
                 <DisableInspect />

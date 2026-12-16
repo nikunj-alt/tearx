@@ -14,6 +14,7 @@ export interface AppSettings {
   sidebarCollapsed: boolean;
   useLocation: boolean;
   locationName: string;
+  glassTint: number; // 0 ultraclear .. 100 tinted, iOS-style slider
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -26,6 +27,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   sidebarCollapsed: false,
   useLocation: true,
   locationName: "Indore",
+  glassTint: 50,
 };
 
 interface AppSettingsContextType {
@@ -92,6 +94,7 @@ export function AppSettingsProvider({ children }: { children: React.ReactNode })
       root.classList.remove("larger-text");
     }
 
+    root.style.setProperty("--glass-tint", String(Math.min(100, Math.max(0, settings.glassTint ?? 50)) / 100));
     try {
       localStorage.setItem("tearx_settings", JSON.stringify(settings));
     } catch {
