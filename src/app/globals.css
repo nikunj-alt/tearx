@@ -484,3 +484,61 @@ html.dark { --tea-ink: #D9A441; }
   body::before { transform: none; inset: 0; }
   .tea-loader-shape { animation: none; }
 }
+
+/* TeaRX Dusk liquid-glass layer (2026-12-16). Hallmark Dusk material
+   adapted to tea: evening tea-green slate, amber signal, smoked glass
+   with a lit top edge, bone wells. Astryx-style tokens (its StyleX
+   compiler is not forced into Next); no HorizonX/MotionSites assets. */
+:root {
+  --dusk-paper: oklch(17.5% 0.03 165); --dusk-paper-2: oklch(21% 0.035 165);
+  --dusk-ink: oklch(96% 0.01 85); --dusk-muted: oklch(78% 0.02 160);
+  --dusk-amber: oklch(80% 0.11 72); --dusk-amber-ink: oklch(22% 0.04 65);
+  --dusk-sage: oklch(80% 0.07 160); --dusk-well: oklch(95.5% 0.012 85);
+  --glass: oklch(22% 0.035 165 / 0.62); --glass-blur: 22px;
+  --glass-hi: inset 0 1px 0 oklch(100% 0 0 / 0.14), inset 0 0 0 1px oklch(100% 0 0 / 0.06);
+  --shadow-card: 0 1px 0 oklch(100% 0 0 / 0.06) inset, 0 40px 80px -32px oklch(8% 0.03 165 / 0.7);
+  --radius-card: 18px; --radius-inner: 10px; --radius-pill: 999px;
+  --hairline-plate: #10241b; --hairline-hi: #f3e2bd; --hairline-edge: #9fd8bb;
+  --hairline-mid: #4f7a66; --hairline-lo: #1d3a2d;
+}
+html:not(.dark) { --hairline-plate: #eef2ea; --hairline-hi: #176b52; --hairline-edge: #2f5748; --hairline-mid: #7fa08e; --hairline-lo: #cfdccf; }
+/* Smoked liquid glass everywhere .glass/.glass-strong already used:
+   nav, dock, cards, modals. Darker than before so mint/cream text
+   keeps contrast over the pale parts of the backdrop photograph. */
+html.dark .glass, html.dark .glass-strong {
+  background: var(--glass); border-color: oklch(100% 0 0 / 0.14);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  box-shadow: var(--glass-hi), var(--shadow-card);
+}
+html.dark .glass-strong { background: oklch(20% 0.035 165 / 0.82); }
+.glass, .glass-strong { border-radius: var(--radius-card); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: oklch(95.5% 0.012 85 / 0.97); }
+  html.dark .glass, html.dark .glass-strong { background: oklch(20% 0.035 165 / 0.97); }
+}
+/* Readability scrims: sections over the photograph get a real slate
+   wash in dark mode instead of near-transparent tints. */
+html.dark .bg-oat { background-color: oklch(17.5% 0.03 165 / 0.72); }
+html.dark .bg-kraft, html.dark .bg-kraft\/50, html.dark .bg-kraft\/80 {
+  background-color: oklch(19% 0.032 165 / 0.78);
+}
+html.dark .text-tea { color: var(--dusk-amber); }
+:focus-visible { outline: 2px solid var(--dusk-amber); outline-offset: 2px; }
+/* Segmented liquid control (category filter) */
+.segmented { display:inline-flex; flex-wrap:wrap; gap:4px; padding:4px; border-radius:var(--radius-pill);
+  background: oklch(95.5% 0.012 85 / 0.72); border:1px solid oklch(30% 0.03 165 / 0.14);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
+  box-shadow: var(--glass-hi); }
+html.dark .segmented { background: var(--glass); border-color: oklch(100% 0 0 / 0.14); }
+.segmented button { border-radius:var(--radius-pill); padding:0.5rem 1rem; font-size:0.875rem; font-weight:550;
+  transition: background-color 200ms var(--ease-out), color 200ms var(--ease-out), transform 200ms var(--ease-out); }
+.segmented button:active { transform: scale(0.97); }
+.segmented button[aria-pressed="true"] { background: var(--dusk-amber); color: var(--dusk-amber-ink);
+  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.35); }
+html:not(.dark) .segmented button[aria-pressed="true"] { background: var(--color-leaf-deep); color:#fff; }
+/* Chai journey */
+.journey-chapter { transition: opacity 500ms var(--ease-out), transform 500ms var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .journey-chapter { transition: none; } }
+html.dark h1, html.dark h2 { text-shadow: 0 2px 24px oklch(8% 0.03 165 / 0.65), 0 1px 3px oklch(8% 0.03 165 / 0.8); }
+html.dark .text-leaf-deep { color: #8ff0c4; }

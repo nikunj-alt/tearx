@@ -21,7 +21,7 @@ export default function ProductCard({ product }: { product: Product }) {
       maxTilt={9}
       lift={10}
     >
-      <article className="group flex h-full flex-col overflow-hidden rounded-biophilic border border-black/5 bg-white/75 backdrop-blur-xl shadow-soft transition-[box-shadow,border-color] duration-200 [transition-timing-function:var(--ease-out)] hover:border-leaf-deep/25 hover:shadow-natural dark:border-white/12 dark:bg-[#0d2219]/75 dark:hover:border-[#f3e2bd]/35">
+      <article className="group flex h-full flex-col glass-strong spot-card overflow-hidden rounded-[18px] shadow-soft transition-[box-shadow,border-color] duration-200 [transition-timing-function:var(--ease-out)] hover:border-leaf-deep/25 hover:shadow-natural dark:border-white/12 dark:bg-[#0d2219]/75 dark:hover:border-[#f3e2bd]/35">
         <Link href={`/products/${product.slug}`} className="relative block aspect-square overflow-hidden bg-kraft">
           <GlareHover className="h-full w-full">
             <Image

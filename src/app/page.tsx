@@ -11,6 +11,7 @@ import ProductCard from "@/components/product/ProductCard";
 import { processStepsFrom } from "@/lib/site-content";
 import { useProductCatalog } from "@/components/product/ProductCatalogProvider";
 import InTransitBand from "@/components/home/InTransitBand";
+import ChaiJourney from "@/components/home/ChaiJourney";
 import ReviewsSection from "@/components/reviews/ReviewsSection";
 import IngredientsFeature from "@/components/home/IngredientsFeature";
 import WireframeGlobe from "@/components/home/WireframeGlobe";
@@ -186,6 +187,8 @@ export default function Home() {
           </div>
         </div>
       )}
+
+      <ChaiJourney />
 
       {/* Featured Products Grid */}
       <section className="py-20 sm:py-28 bg-kraft/50">

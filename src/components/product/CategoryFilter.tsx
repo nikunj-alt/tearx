@@ -20,16 +20,13 @@ export default function CategoryFilter({ products }: { products: Product[] }) {
 
   return (
     <div>
-      <div className="mb-8 flex flex-wrap gap-2">
+      <div className="segmented mb-8" role="group" aria-label="Filter by category">
         {tabs.map((tab) => (
           <button
             key={tab}
             onClick={() => setActive(tab)}
-            className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-              active === tab
-                ? "bg-leaf-deep text-white"
-                : "bg-white/85 text-moss hover:bg-white hover:text-leaf-deep dark:bg-white/10 dark:text-white/80 dark:hover:bg-white/15 dark:hover:text-white"
-            }`}
+            aria-pressed={active === tab}
+            className={active === tab ? "" : "text-moss hover:text-leaf-deep dark:text-white/80 dark:hover:text-white"}
           >
             {tab === "all" ? c.shop_all_label : categoryLabel(c, tab, categoryLabels[tab])}
           </button>
