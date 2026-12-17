@@ -1,0 +1,9 @@
+/* TeaRX design tokens — single source for main, vendors, partner. */
+:root{
+ --tearx-dusk-bg:#101a14;--tearx-dusk-surface:rgba(24,38,29,.72);--tearx-bone:#f2ead9;
+ --tearx-amber:#d9a441;--tearx-tea:#1d5c38;--tearx-glass-tint:.55;
+ --tearx-radius:20px;--tearx-border:1px solid rgba(242,234,217,.14);
+ --tearx-spring:cubic-bezier(.22,1,.36,1);--tearx-stagger:80ms;
+ --tearx-font:system-ui,-apple-system,"Segoe UI",sans-serif;
+ --tearx-mono:ui-monospace,"SF Mono",monospace;
+}
