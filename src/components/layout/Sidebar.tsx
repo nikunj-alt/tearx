@@ -23,6 +23,7 @@ import {
   Sun,
   Moon,
   Store,
+  Truck,
   UserCheck,
 } from "lucide-react";
 import { useAppSettings } from "@/context/AppSettingsContext";
@@ -63,6 +64,12 @@ const NAV: NavItem[] = [
     path: "https://tearx-vendors.vercel.app",
     icon: Store,
     label: { en: "Chai Vendors", hi: "चाय विक्रेता" },
+    external: true,
+  },
+  {
+    path: "https://tearx-partner.vercel.app",
+    icon: Truck,
+    label: { en: "Delivery Partner", hi: "डिलीवरी पार्टनर" },
     external: true,
   },
 ];

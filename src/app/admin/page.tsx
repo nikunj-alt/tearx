@@ -16,6 +16,8 @@ import AccountModal from "@/components/auth/AccountModal";
 import BrandLogo from "@/components/ui/BrandLogo";
 import TeaLoading from "@/components/ui/TeaLoading";
 import VendorNextPack, { VendorBadges, type NextPackView } from "@/components/admin/VendorNextPack";
+import DeliveryAdmin from "@/components/admin/DeliveryAdmin";
+import type { AdminDeliveryData } from "@/app/api/admin/delivery/route";
 import { categoryLabels } from "@/lib/data/products";
 import { CONTENT_EDITOR_GROUPS, CONTENT_FIELDS, type SiteContent } from "@/lib/site-content";
 import { MAX_FREE_SHIPPING_THRESHOLD_INR, MAX_LOW_STOCK_THRESHOLD, MAX_SHIPPING_FEE_INR, MAX_STOCK_COUNT, storeRulesFromContent } from "@/lib/store-rules";
@@ -23,16 +25,16 @@ import { formatINR, formatShortDate, ORDER_STATUS_LABELS } from "@/lib/utils";
 import { allocateCoins, coinBalance, coinsToInr, poolCoinsForOrderTotal, REDEMPTION_BLOCK_COINS } from "@/lib/coins";
 import type { Category, CollectionStatus, ContactMessage, Order, OrderStatus, Product, VendorApprovalStatus, VendorSubmissions } from "@/lib/types";
 
-type Tab = "overview" | "orders" | "products" | "users" | "reviews" | "contacts" | "vendors" | "content" | "settings";
+type Tab = "overview" | "orders" | "products" | "users" | "reviews" | "contacts" | "vendors" | "delivery" | "content" | "settings";
 interface AdminUser { userId: string; name: string; email: string; phone: string; city: string; state: string; pincode: string; role: string; googleLinked: boolean; createdAt: string }
 interface AdminReview { id: string; userId: string; name: string; productSlug: string | null; rating: number; body: string; approved: boolean; createdAt: string }
-interface Data { orders: Order[]; products: Product[]; contacts: ContactMessage[]; users: AdminUser[]; reviews: AdminReview[]; content: SiteContent | null; me: string | null; vendors: VendorSubmissions | null }
+interface Data { orders: Order[]; products: Product[]; contacts: ContactMessage[]; users: AdminUser[]; reviews: AdminReview[]; content: SiteContent | null; me: string | null; vendors: VendorSubmissions | null; delivery: AdminDeliveryData | null }
 
 const TABS = [
   { id: "overview", label: "Overview", icon: LayoutGrid, group: "Store" }, { id: "orders", label: "Orders", icon: ShoppingBag, group: "Store" },
   { id: "products", label: "Products", icon: Package, group: "Store" }, { id: "users", label: "Users", icon: UsersIcon, group: "Store" },
   { id: "reviews", label: "Reviews", icon: Star, group: "Engage" }, { id: "contacts", label: "Inbox", icon: Inbox, group: "Engage" },
-  { id: "vendors", label: "Vendors", icon: Store, group: "Engage" },
+  { id: "vendors", label: "Vendors", icon: Store, group: "Engage" }, { id: "delivery", label: "Delivery", icon: Truck, group: "Engage" },
   { id: "content", label: "Site Content", icon: FileText, group: "Website" }, { id: "settings", label: "Settings", icon: SettingsIcon, group: "Website" },
 ] as const;
 const STATUSES = Object.keys(ORDER_STATUS_LABELS) as OrderStatus[];
@@ -105,7 +107,7 @@ function ThemeToggle() {
 
 function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>("overview");
-  const [d, setD] = useState<Data>({ orders: [], products: [], contacts: [], users: [], reviews: [], content: null, me: null, vendors: null });
+  const [d, setD] = useState<Data>({ orders: [], products: [], contacts: [], users: [], reviews: [], content: null, me: null, vendors: null, delivery: null });
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -130,7 +132,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       const sources = [
         ["Orders", "/api/admin/orders"], ["Products", "/api/admin/products"],
         ["Inbox", "/api/admin/contacts"], ["Panel (users, reviews, content)", "/api/admin/panel"],
-        ["Vendors", "/api/admin/vendors"],
+        ["Vendors", "/api/admin/vendors"], ["Delivery", "/api/admin/delivery"],
       ] as const;
       const settled = await Promise.allSettled(sources.map(([, path]) => api(path)));
       const errors: string[] = [];
@@ -145,7 +147,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         if (!res.ok) { errors.push(`${label} failed to load (${res.status})${data.error ? `: ${data.error}` : ""}.`); return null; }
         return data;
       });
-      const [o, pr, c, panel, v] = ok;
+      const [o, pr, c, panel, v, del] = ok;
       // Merge only what succeeded — a failed source keeps its previous data
       // instead of silently blanking the panel.
       setD((prev) => ({
@@ -157,6 +159,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         content: panel ? ((panel.content as SiteContent) ?? null) : prev.content,
         me: panel ? ((panel.me as string) ?? null) : prev.me,
         vendors: v ? ((v.vendors as VendorSubmissions) ?? null) : prev.vendors,
+        delivery: del ? ((del.delivery as AdminDeliveryData) ?? null) : prev.delivery,
       }));
       if (panel) setWarnings(Array.isArray(panel.warnings) ? panel.warnings.filter((w): w is string => typeof w === "string" && Boolean(w)) : []);
       setLoadErrors(errors);
@@ -255,6 +258,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           {tab === "reviews" && <Reviews d={d} act={act} />}
           {tab === "contacts" && <Contacts d={d} act={act} />}
           {tab === "vendors" && <Vendors d={d} act={act} notify={setMsg} retry={reload} refreshing={refreshing} />}
+          {tab === "delivery" && <DeliveryAdmin delivery={d.delivery} act={act} />}
           {tab === "content" && (d.content
             ? <ContentEditor content={d.content} act={act} groups={[...CONTENT_EDITOR_GROUPS]} title="Site content" blurb="Edit the live site's words — every public page, legal text and SEO titles. Pick a section or search. Blank-safe: anything unset falls back to the shipped text." />
             : <ContentUnavailable title="Site content" retry={reload} refreshing={refreshing} />)}
